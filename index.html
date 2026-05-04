@@ -9,7 +9,7 @@
 <body>
   <main class="app-shell">
     <section class="cabinet">
-      <header class="top-bar">
+      <header class="top-bar" id="topBar">
         <button class="pause-button" id="pauseButton" type="button" aria-label="Pausar prototipo">
           <span class="pause-level" id="pauseLevel">NIVEL 1</span>
           <span id="pauseIcon">||</span>
@@ -32,7 +32,7 @@
         </div>
       </header>
 
-      <section class="playfield-wrap" aria-label="Prototipo jugable">
+      <section class="playfield-wrap" id="playfieldWrap" aria-label="Prototipo jugable">
         <canvas
           id="gameCanvas"
           width="776"
@@ -41,7 +41,7 @@
         ></canvas>
       </section>
 
-      <section class="controls" aria-label="Controles tactiles">
+      <section class="controls" id="controlsBar" aria-label="Controles tactiles">
         <button class="control-button" id="moveLeft" type="button" aria-label="Mover a la izquierda">
           <span class="button-key">IZQ</span>
           <span class="button-symbol">&larr;</span>
@@ -64,6 +64,50 @@
         </button>
       </section>
 
+      <section class="front-ui" id="frontUi" aria-live="polite">
+        <canvas
+          id="uiFrameCanvas"
+          class="ui-frame-canvas"
+          width="776"
+          height="1184"
+          aria-hidden="true"
+        ></canvas>
+
+        <section class="ui-screen start-screen" id="startScreen">
+          <div class="screen-body start-body">
+            <a class="top-utility left" id="backToSiteButton" href="https://www.elmalvecino.cl" aria-label="Volver a El Mal Vecino">X</a>
+            <button class="top-utility right" id="musicToggleButton" type="button" aria-label="Silenciar musica">♪</button>
+            <img class="start-bart" src="./bart-inicio.png" alt="Bart inicial">
+            <img class="title-drop title-left" src="./tittle-cirugia.png" alt="Cirugia">
+            <img class="title-drop title-right" src="./tittle-bartiana.png" alt="Bartiana">
+
+            <div class="start-buttons">
+              <button class="menu-button primary" id="playButton" type="button">JUGAR</button>
+              <button class="menu-button secondary" id="highscoresButton" type="button" disabled>HIGHSCORES</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="ui-screen level-screen hidden" id="levelScreen">
+          <div class="screen-body level-body">
+            <div class="level-copy">BIENVENIDO:</div>
+            <input
+              class="name-input"
+              id="playerNameInput"
+              type="text"
+              inputmode="text"
+              maxlength="20"
+              placeholder="INGRESAR NOMBRE"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+            >
+            <div class="level-grid" id="levelGrid" role="list" aria-label="Seleccion de niveles"></div>
+            <button class="menu-button secondary back-button" id="backToMenuButton" type="button">VOLVER</button>
+          </div>
+        </section>
+      </section>
+
       <div class="modal-overlay hidden" id="modalOverlay" aria-live="polite">
         <div class="modal-card">
           <h2 class="modal-title" id="modalTitle">Pausa</h2>
@@ -71,6 +115,7 @@
           <div class="modal-actions">
             <button class="modal-button primary" id="modalPrimary" type="button">Continuar</button>
             <button class="modal-button secondary" id="modalSecondary" type="button">Reiniciar</button>
+            <button class="modal-button tertiary hidden" id="modalTertiary" type="button">Salir</button>
           </div>
         </div>
       </div>

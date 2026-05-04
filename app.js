@@ -25,10 +25,25 @@ const BONE_SAFE_ZONE = {
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
+const cabinet = document.querySelector(".cabinet");
+const topBar = document.getElementById("topBar");
+const playfieldWrap = document.getElementById("playfieldWrap");
+const controlsBar = document.getElementById("controlsBar");
 const nextPieceCanvas = document.getElementById("nextPieceCanvas");
 const nextPieceCtx = nextPieceCanvas.getContext("2d");
 const savedPieceCanvas = document.getElementById("savedPieceCanvas");
 const savedPieceCtx = savedPieceCanvas.getContext("2d");
+const frontUi = document.getElementById("frontUi");
+const uiFrameCanvas = document.getElementById("uiFrameCanvas");
+const uiFrameCtx = uiFrameCanvas.getContext("2d");
+const startScreen = document.getElementById("startScreen");
+const levelScreen = document.getElementById("levelScreen");
+const musicToggleButton = document.getElementById("musicToggleButton");
+const playButton = document.getElementById("playButton");
+const highscoresButton = document.getElementById("highscoresButton");
+const playerNameInput = document.getElementById("playerNameInput");
+const levelGrid = document.getElementById("levelGrid");
+const backToMenuButton = document.getElementById("backToMenuButton");
 
 const scoreValue = document.getElementById("scoreValue");
 const timerValue = document.getElementById("timerValue");
@@ -45,6 +60,7 @@ const modalTitle = document.getElementById("modalTitle");
 const modalBody = document.getElementById("modalBody");
 const modalPrimary = document.getElementById("modalPrimary");
 const modalSecondary = document.getElementById("modalSecondary");
+const modalTertiary = document.getElementById("modalTertiary");
 
 const imagePaths = {
   bg: "./bg.png",
@@ -94,6 +110,10 @@ const soundPaths = {
   music2: "./music2.mp3",
   music3: "./music3.mp3",
 };
+
+const PROFILE_STORAGE_KEY = "cirugia-bartiana-profile";
+const AUDIO_MUTED_STORAGE_KEY = "cirugia-bartiana-audio-muted";
+const MAX_SELECTABLE_LEVEL = 9;
 
 const images = {};
 const animatedImages = {
@@ -236,6 +256,12 @@ const state = {
   bannerMs: 0,
   modalMode: null,
   currentMusicKey: null,
+  menuActive: true,
+  profile: {
+    name: "",
+    unlockedLevel: 1,
+  },
+  audioMuted: false,
 };
 
 const FOOD_SPAWN_WEIGHT = 18;
@@ -248,7 +274,7 @@ Promise.all(
     ),
   ]
 ).then(() => {
-  loadLevel(1, { resetScore: true, resetClock: true });
+  bootInterface();
   requestAnimationFrame(frame);
 });
 
@@ -351,6 +377,194 @@ function clearBoard() {
   }
 }
 
+function bootInterface() {
+  state.profile = loadProfile();
+  state.audioMuted = loadAudioMuted();
+  applyAudioMuteState();
+  state.level = 1;
+  ensureMusicPlaying(true);
+  clearBoard();
+  state.entries = [];
+  state.activePiece = null;
+  state.activeFood = null;
+  state.bones = [];
+  state.menuActive = true;
+  state.paused = false;
+  state.levelComplete = false;
+  state.failed = false;
+  state.awaitingStart = false;
+  state.bannerText = "";
+  state.bannerMs = 0;
+  hideModal();
+  syncPauseButton();
+  syncHud();
+  syncMenuProfile();
+  showStartScreen();
+}
+
+function loadProfile() {
+  try {
+    const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
+    if (!raw) {
+      return { name: "", unlockedLevel: 1 };
+    }
+    const parsed = JSON.parse(raw);
+    const name = normalizePlayerName(parsed?.name ?? "");
+    const unlockedLevel = Math.max(1, Math.min(MAX_SELECTABLE_LEVEL, Number(parsed?.unlockedLevel) || 1));
+    return applyDeveloperUnlock({ name, unlockedLevel });
+  } catch {
+    return { name: "", unlockedLevel: 1 };
+  }
+}
+
+function saveProfile() {
+  localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(state.profile));
+}
+
+function normalizePlayerName(value) {
+  return value
+    .toLocaleUpperCase("es-CL")
+    .replace(/[^0-9A-ZÁÉÍÓÚÑ ]/g, "")
+    .replace(/\s+/g, " ")
+    .trimStart()
+    .slice(0, 20);
+}
+
+function applyDeveloperUnlock(profile) {
+  const nextProfile = { ...profile };
+  if (nextProfile.name === "DEV EL MAL VECINO") {
+    nextProfile.unlockedLevel = MAX_SELECTABLE_LEVEL;
+  }
+  return nextProfile;
+}
+
+function syncMenuProfile() {
+  if (playerNameInput) {
+    playerNameInput.value = state.profile.name;
+  }
+  renderLevelGrid();
+}
+
+function renderLevelGrid() {
+  if (!levelGrid) {
+    return;
+  }
+
+  const nameReady = state.profile.name.length > 0;
+  levelGrid.innerHTML = "";
+
+  for (let level = 1; level <= MAX_SELECTABLE_LEVEL; level += 1) {
+    const button = document.createElement("button");
+    const tier = level <= 3 ? "tier-1" : level <= 6 ? "tier-2" : "tier-3";
+    const unlocked = nameReady && level <= state.profile.unlockedLevel;
+    button.type = "button";
+    button.className = `level-tile ${tier}${unlocked ? "" : " locked"}`;
+    button.disabled = !unlocked;
+    button.setAttribute("data-level", String(level));
+    button.innerHTML = `
+      <span class="level-tile-label">NIVEL</span>
+      <span class="level-tile-number">${level}</span>
+    `;
+    button.addEventListener("click", () => startSelectedLevel(level));
+    levelGrid.appendChild(button);
+  }
+}
+
+function setPlayerName(value) {
+  const name = normalizePlayerName(value);
+  state.profile = applyDeveloperUnlock({
+    ...state.profile,
+    name,
+  });
+  if (!state.profile.name) {
+    state.profile.unlockedLevel = 1;
+  }
+  saveProfile();
+  syncMenuProfile();
+}
+
+function unlockNextLevel(level) {
+  const unlockedLevel = Math.max(state.profile.unlockedLevel, Math.min(MAX_SELECTABLE_LEVEL, level + 1));
+  state.profile = applyDeveloperUnlock({
+    ...state.profile,
+    unlockedLevel,
+  });
+  saveProfile();
+  syncMenuProfile();
+}
+
+function showStartScreen() {
+  state.menuActive = true;
+  cabinet.classList.add("menu-active");
+  frontUi.classList.remove("hidden");
+  startScreen.classList.remove("hidden");
+  levelScreen.classList.add("hidden");
+  frontUi.classList.remove("animate-start");
+  void frontUi.offsetWidth;
+  frontUi.classList.add("animate-start");
+  hideModal();
+  updateMusicToggleButton();
+}
+
+function showLevelScreen() {
+  state.menuActive = true;
+  cabinet.classList.add("menu-active");
+  frontUi.classList.remove("hidden");
+  startScreen.classList.add("hidden");
+  levelScreen.classList.remove("hidden");
+  frontUi.classList.remove("animate-start");
+  syncMenuProfile();
+  hideModal();
+  updateMusicToggleButton();
+  setTimeout(() => playerNameInput?.focus(), 0);
+}
+
+function loadAudioMuted() {
+  try {
+    return localStorage.getItem(AUDIO_MUTED_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function applyAudioMuteState() {
+  for (const audio of Object.values(sounds)) {
+    audio.muted = state.audioMuted;
+  }
+  updateMusicToggleButton();
+}
+
+function updateMusicToggleButton() {
+  if (!musicToggleButton) {
+    return;
+  }
+  musicToggleButton.classList.toggle("is-muted", state.audioMuted);
+  musicToggleButton.textContent = state.audioMuted ? "♪̸" : "♪";
+  musicToggleButton.setAttribute(
+    "aria-label",
+    state.audioMuted ? "Activar musica" : "Silenciar musica"
+  );
+}
+
+function toggleMusicMute() {
+  state.audioMuted = !state.audioMuted;
+  localStorage.setItem(AUDIO_MUTED_STORAGE_KEY, state.audioMuted ? "1" : "0");
+  applyAudioMuteState();
+}
+
+function startSelectedLevel(level) {
+  if (!state.profile.name) {
+    playerNameInput?.focus();
+    return;
+  }
+
+  state.menuActive = false;
+  cabinet.classList.remove("menu-active");
+  frontUi.classList.add("hidden");
+  hideModal();
+  loadLevel(level, { resetScore: true, resetClock: true });
+}
+
 function resetPrototype() {
   ensureMusicPlaying(true);
   loadLevel(1, { resetScore: true, resetClock: true });
@@ -360,6 +574,7 @@ function loadLevel(level, options = {}) {
   const { resetScore = false, resetClock = false } = options;
   clearBoard();
   state.level = level;
+  state.menuActive = false;
   ensureMusicPlaying();
   state.entries = generateLevelEntries(level);
   state.activePiece = null;
@@ -1009,7 +1224,7 @@ function frame(timestamp) {
     deltaMs = timestamp - state.lastFrameAt;
   }
 
-  if (!state.paused && !state.levelComplete && !state.failed) {
+  if (!state.paused && !state.levelComplete && !state.failed && !state.menuActive) {
     if (state.lastFrameAt) {
       state.elapsedMs += deltaMs;
       updateEffects(deltaMs);
@@ -1060,6 +1275,7 @@ function frame(timestamp) {
 
   timerValue.textContent = formatElapsedTime(state.elapsedMs);
   render();
+  renderFrontUi();
   requestAnimationFrame(frame);
 }
 
@@ -1898,6 +2114,7 @@ function checkLevelCompletion() {
   state.pathBlinkMs = 0;
   state.activePiece = null;
   state.activeFood = null;
+  unlockNextLevel(state.level);
   const entryCount = state.entries.length;
   const body =
     entryCount === 1
@@ -1927,7 +2144,8 @@ function triggerFailure(reason) {
     `Nivel ${state.level} Fallado`,
     reason,
     "Reintentar",
-    "Reiniciar"
+    "Reiniciar",
+    "Salir al Menu"
   );
 }
 
@@ -2128,18 +2346,25 @@ function syncPauseButton() {
   pauseButton.classList.toggle("is-paused", state.paused);
 }
 
-function showModal(mode, title, body, primaryLabel, secondaryLabel) {
+function showModal(mode, title, body, primaryLabel, secondaryLabel, tertiaryLabel = "") {
   state.modalMode = mode;
   modalTitle.textContent = title;
   modalBody.textContent = body;
   modalPrimary.textContent = primaryLabel;
   modalSecondary.textContent = secondaryLabel;
+  if (tertiaryLabel) {
+    modalTertiary.textContent = tertiaryLabel;
+    modalTertiary.classList.remove("hidden");
+  } else {
+    modalTertiary.classList.add("hidden");
+  }
   modalOverlay.classList.remove("hidden");
 }
 
 function hideModal() {
   state.modalMode = null;
   modalOverlay.classList.add("hidden");
+  modalTertiary.classList.add("hidden");
 }
 
 function render() {
@@ -2158,6 +2383,71 @@ function render() {
   drawBanner();
   drawPausedOverlay();
   drawEffects();
+}
+
+function renderFrontUi() {
+  uiFrameCtx.clearRect(0, 0, uiFrameCanvas.width, uiFrameCanvas.height);
+  if (frontUi.classList.contains("hidden")) {
+    return;
+  }
+  drawUiOrganicFrame();
+}
+
+function drawUiOrganicFrame() {
+  const frameImage = getAnimatedSprite("marco", 1);
+  if (!frameImage) {
+    return;
+  }
+
+  const frameX = 34;
+  const frameY = 30;
+  const frameWidth = uiFrameCanvas.width - 68;
+  const frameHeight = uiFrameCanvas.height - 60;
+  const frameOffset = 29;
+  const verticalLength = frameHeight + 42;
+  const horizontalLength = frameWidth;
+
+  roundRect(uiFrameCtx, frameX, frameY, frameWidth, frameHeight, 28);
+  uiFrameCtx.fillStyle = "#3a151c";
+  uiFrameCtx.fill();
+
+  uiFrameCtx.save();
+  roundRect(uiFrameCtx, frameX, frameY, frameWidth, frameHeight, 28);
+  uiFrameCtx.clip();
+
+  drawRepeatedFrameStripOnContext(
+    uiFrameCtx,
+    frameImage,
+    frameX - frameOffset,
+    frameY - frameOffset,
+    verticalLength,
+    "vertical"
+  );
+  drawRepeatedFrameStripOnContext(
+    uiFrameCtx,
+    frameImage,
+    frameX + frameWidth - ORGANIC_FRAME_THICKNESS + frameOffset,
+    frameY - frameOffset,
+    verticalLength,
+    "vertical"
+  );
+  drawRepeatedFrameStripOnContext(
+    uiFrameCtx,
+    frameImage,
+    frameX - frameOffset,
+    frameY - frameOffset,
+    horizontalLength,
+    "horizontal"
+  );
+  drawRepeatedFrameStripOnContext(
+    uiFrameCtx,
+    frameImage,
+    frameX - frameOffset,
+    frameY + frameHeight - ORGANIC_FRAME_THICKNESS + frameOffset,
+    horizontalLength,
+    "horizontal"
+  );
+  uiFrameCtx.restore();
 }
 
 function drawCabinetShadow() {
@@ -2201,14 +2491,14 @@ function drawOrganicFrame() {
   roundRect(ctx, FRAME_X, FRAME_Y, FRAME_WIDTH, FRAME_HEIGHT, 22);
   ctx.clip();
 
-  drawRepeatedFrameStrip(frameImage, leftX, topY, verticalLength, "vertical");
-  drawRepeatedFrameStrip(frameImage, rightX, topY, verticalLength, "vertical");
-  drawRepeatedFrameStrip(frameImage, leftX, topY, horizontalLength, "horizontal");
-  drawRepeatedFrameStrip(frameImage, leftX, bottomY, horizontalLength, "horizontal");
+  drawRepeatedFrameStripOnContext(ctx, frameImage, leftX, topY, verticalLength, "vertical");
+  drawRepeatedFrameStripOnContext(ctx, frameImage, rightX, topY, verticalLength, "vertical");
+  drawRepeatedFrameStripOnContext(ctx, frameImage, leftX, topY, horizontalLength, "horizontal");
+  drawRepeatedFrameStripOnContext(ctx, frameImage, leftX, bottomY, horizontalLength, "horizontal");
   ctx.restore();
 }
 
-function drawRepeatedFrameStrip(image, x, y, length, orientation) {
+function drawRepeatedFrameStripOnContext(targetCtx, image, x, y, length, orientation) {
   const scale = 1.5;
   const baseThickness = ORGANIC_FRAME_THICKNESS;
   const baseSegment = CELL;
@@ -2221,7 +2511,7 @@ function drawRepeatedFrameStrip(image, x, y, length, orientation) {
   if (orientation === "vertical") {
     for (let offset = 0; offset < length; offset += step) {
       const drawHeight = Math.min(segment, length - offset);
-      ctx.drawImage(
+      targetCtx.drawImage(
         image,
         x - thicknessOffset,
         y + offset - segmentOffset,
@@ -2234,20 +2524,20 @@ function drawRepeatedFrameStrip(image, x, y, length, orientation) {
 
   for (let offset = 0; offset < length; offset += step) {
     const drawWidth = Math.min(segment, length - offset);
-    ctx.save();
-    ctx.translate(
+    targetCtx.save();
+    targetCtx.translate(
       x + offset + baseSegment / 2,
       y + baseThickness / 2
     );
-    ctx.rotate(Math.PI / 2);
-    ctx.drawImage(
+    targetCtx.rotate(Math.PI / 2);
+    targetCtx.drawImage(
       image,
       -thickness / 2,
       -drawWidth / 2 - segmentOffset,
       thickness,
       drawWidth
     );
-    ctx.restore();
+    targetCtx.restore();
   }
 }
 
@@ -2533,13 +2823,18 @@ function drawPieceComposite(targetCtx, layout, originX, originY, scale = 1, high
   }
 }
 
-function getAnimatedSprite(key) {
+function getAnimatedSprite(key, speedMultiplier = null) {
   const frames = animatedImages[key];
   if (!frames || frames.length === 0) {
     return images[key];
   }
 
-  const frameDuration = key === "marco" ? ANIMATION_FRAME_MS * 2 : ANIMATION_FRAME_MS;
+  const frameDuration =
+    speedMultiplier !== null
+      ? ANIMATION_FRAME_MS * speedMultiplier
+      : key === "marco"
+        ? ANIMATION_FRAME_MS * 2
+        : ANIMATION_FRAME_MS;
   const frameIndex = Math.floor(performance.now() / frameDuration) % frames.length;
   return frames[frameIndex] ?? images[key];
 }
@@ -2637,7 +2932,7 @@ function holdSoftDrop(button) {
 }
 
 function togglePause() {
-  if (state.levelComplete) {
+  if (state.levelComplete || state.menuActive) {
     return;
   }
 
@@ -2645,7 +2940,7 @@ function togglePause() {
   state.softDrop = false;
   state.lastDropAt = 0;
   if (state.paused) {
-    showModal("paused", "Pausa", "", "Continuar", "Reiniciar");
+    showModal("paused", "Pausa", "", "Continuar", "Reiniciar", "Salir al Menu");
   } else {
     hideModal();
   }
@@ -2676,6 +2971,12 @@ function handleModalSecondary() {
   loadLevel(state.level, { resetClock: true });
 }
 
+function handleModalTertiary() {
+  if (state.modalMode === "paused" || state.modalMode === "failed") {
+    bootInterface();
+  }
+}
+
 pressAndHold(moveLeftButton, () => movePiece(-1));
 pressAndHold(moveRightButton, () => movePiece(1));
 holdSoftDrop(moveDownButton);
@@ -2684,9 +2985,38 @@ savePieceButton.addEventListener("click", saveCurrentPiece);
 pauseButton.addEventListener("click", togglePause);
 modalPrimary.addEventListener("click", handleModalPrimary);
 modalSecondary.addEventListener("click", handleModalSecondary);
-window.addEventListener("pointerdown", () => ensureMusicPlaying(), { passive: true });
+modalTertiary.addEventListener("click", handleModalTertiary);
+playButton.addEventListener("click", showLevelScreen);
+highscoresButton.addEventListener("click", (event) => event.preventDefault());
+backToMenuButton.addEventListener("click", showStartScreen);
+musicToggleButton.addEventListener("click", toggleMusicMute);
+playerNameInput.addEventListener("input", (event) => {
+  const normalized = normalizePlayerName(event.target.value);
+  if (event.target.value !== normalized) {
+    event.target.value = normalized;
+  }
+});
+playerNameInput.addEventListener("change", (event) => {
+  setPlayerName(event.target.value);
+});
+playerNameInput.addEventListener("blur", (event) => {
+  setPlayerName(event.target.value);
+});
+playerNameInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    setPlayerName(event.currentTarget.value);
+    event.currentTarget.blur();
+  }
+});
+window.addEventListener("pointerdown", () => {
+  ensureMusicPlaying();
+}, { passive: true });
 
 window.addEventListener("keydown", (event) => {
+  if (state.menuActive) {
+    return;
+  }
   ensureMusicPlaying();
   if (event.code === "ArrowLeft") {
     event.preventDefault();
