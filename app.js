@@ -1,0 +1,2713 @@
+const COLS = 9;
+const ROWS = 15;
+const CELL = 64;
+const OUTER_MARGIN = CELL;
+const BOARD_X = 100;
+const BOARD_Y = 100;
+const FRAME_X = BOARD_X - OUTER_MARGIN;
+const FRAME_Y = BOARD_Y - OUTER_MARGIN;
+const FRAME_WIDTH = COLS * CELL + OUTER_MARGIN * 2;
+const FRAME_HEIGHT = ROWS * CELL + OUTER_MARGIN * 2;
+const ORGANIC_FRAME_THICKNESS = CELL;
+const FALL_INTERVAL = 820;
+const FOOD_FALL_INTERVAL = 90;
+const SOFT_DROP_INTERVAL = 95;
+const EXIT_COLUMNS = [3, 4, 5];
+const SPAWN_COLUMNS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+const PIECE_SPAWN_COL = 4;
+const BONE_SPAWN_WEIGHT = 12;
+const BONE_SAFE_ZONE = {
+  colStart: Math.floor(COLS / 2) - 1,
+  colEnd: Math.floor(COLS / 2) + 1,
+  rowStart: 0,
+  rowEnd: 5,
+};
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const nextPieceCanvas = document.getElementById("nextPieceCanvas");
+const nextPieceCtx = nextPieceCanvas.getContext("2d");
+const savedPieceCanvas = document.getElementById("savedPieceCanvas");
+const savedPieceCtx = savedPieceCanvas.getContext("2d");
+
+const scoreValue = document.getElementById("scoreValue");
+const timerValue = document.getElementById("timerValue");
+const pauseLevel = document.getElementById("pauseLevel");
+const moveLeftButton = document.getElementById("moveLeft");
+const moveRightButton = document.getElementById("moveRight");
+const moveDownButton = document.getElementById("moveDown");
+const savePieceButton = document.getElementById("savePiece");
+const rotateButton = document.getElementById("rotatePiece");
+const pauseButton = document.getElementById("pauseButton");
+const pauseIcon = document.getElementById("pauseIcon");
+const modalOverlay = document.getElementById("modalOverlay");
+const modalTitle = document.getElementById("modalTitle");
+const modalBody = document.getElementById("modalBody");
+const modalPrimary = document.getElementById("modalPrimary");
+const modalSecondary = document.getElementById("modalSecondary");
+
+const imagePaths = {
+  bg: "./bg.png",
+  tubo: "./tubo.png",
+  codo: "./codo.png",
+  hueso1: "./hueso1.png",
+  hueso2: "./hueso2.png",
+  hueso3: "./hueso3.png",
+  comida1: "./comida1.png",
+  comida2: "./comida2.png",
+  comida3: "./comida3.png",
+};
+
+const animatedSpritePaths = {
+  tubo: [
+    "./tubo_f01.png",
+    "./tubo_f02.png",
+    "./tubo_f03.png",
+    "./tubo_f04.png",
+  ],
+  codo: [
+    "./codo_f01.png",
+    "./codo_f02.png",
+    "./codo_f03.png",
+    "./codo_f04.png",
+  ],
+  inicio: [
+    "./inicio_f01.png",
+    "./inicio_f02.png",
+    "./inicio_f03.png",
+    "./inicio_f04.png",
+  ],
+  marco: [
+    "./marco_f01.png",
+    "./marco_f02.png",
+    "./marco_f03.png",
+    "./marco_f04.png",
+  ],
+};
+
+const ANIMATION_FRAME_MS = 140;
+
+const soundPaths = {
+  coin: "./coin.wav",
+  explosion: "./explosion.wav",
+  music1: "./music1.mp3",
+  music2: "./music2.mp3",
+  music3: "./music3.mp3",
+};
+
+const images = {};
+const animatedImages = {
+  tubo: [],
+  codo: [],
+  inicio: [],
+  marco: [],
+};
+const sounds = createSounds();
+
+const pieceTemplates = [
+  { kind: "tubo", label: "Tubo", maxRotation: 2, score: 6, weight: 18 },
+  { kind: "codo", label: "Codo", maxRotation: 4, score: 8, weight: 18 },
+  { kind: "tubo1", label: "Tubo 1", maxRotation: 2, score: 8, weight: 18 },
+  { kind: "tubo4", label: "Tubo 4", maxRotation: 4, score: 12, weight: 18 },
+  { kind: "tubo5", label: "Tubo 5", maxRotation: 4, score: 12, weight: 18 },
+  { kind: "tubo6", label: "Tubo 6", maxRotation: 4, score: 12, weight: 18 },
+];
+
+const pieceShapeDefinitions = {
+  tubo: {
+    width: 1,
+    height: 1,
+    cells: [{ x: 0, y: 0 }],
+    ports: [
+      { x: 0, y: 0, side: "up" },
+      { x: 0, y: 0, side: "down" },
+    ],
+    tiles: [{ x: 0, y: 0, sprite: "tubo", rotation: 0 }],
+  },
+  tuboUnit: {
+    width: 1,
+    height: 1,
+    cells: [{ x: 0, y: 0 }],
+    ports: [
+      { x: 0, y: 0, side: "up" },
+      { x: 0, y: 0, side: "down" },
+    ],
+    tiles: [{ x: 0, y: 0, sprite: "tubo", rotation: 0 }],
+  },
+  codo: {
+    width: 1,
+    height: 1,
+    cells: [{ x: 0, y: 0 }],
+    ports: [
+      { x: 0, y: 0, side: "right" },
+      { x: 0, y: 0, side: "down" },
+    ],
+    tiles: [{ x: 0, y: 0, sprite: "codo", rotation: 0 }],
+  },
+  tubo1: {
+    width: 1,
+    height: 2,
+    cells: [{ x: 0, y: 0 }, { x: 0, y: 1 }],
+    ports: [
+      { x: 0, y: 0, side: "up" },
+      { x: 0, y: 1, side: "down" },
+    ],
+    tiles: [
+      { x: 0, y: 0, sprite: "tubo", rotation: 0 },
+      { x: 0, y: 1, sprite: "tubo", rotation: 0 },
+    ],
+  },
+  tubo4: {
+    width: 1,
+    height: 2,
+    cells: [{ x: 0, y: 0 }, { x: 0, y: 1 }],
+    ports: [
+      { x: 0, y: 0, side: "right" },
+      { x: 0, y: 1, side: "right" },
+    ],
+    tiles: [
+      { x: 0, y: 0, sprite: "codo", rotation: 0 },
+      { x: 0, y: 1, sprite: "codo", rotation: 270 },
+    ],
+  },
+  tubo5: {
+    width: 1,
+    height: 2,
+    cells: [{ x: 0, y: 0 }, { x: 0, y: 1 }],
+    ports: [
+      { x: 0, y: 0, side: "right" },
+      { x: 0, y: 1, side: "down" },
+    ],
+    tiles: [
+      { x: 0, y: 0, sprite: "codo", rotation: 0 },
+      { x: 0, y: 1, sprite: "tubo", rotation: 0 },
+    ],
+  },
+  tubo6: {
+    width: 1,
+    height: 2,
+    cells: [{ x: 0, y: 0 }, { x: 0, y: 1 }],
+    ports: [
+      { x: 0, y: 0, side: "left" },
+      { x: 0, y: 1, side: "down" },
+    ],
+    tiles: [
+      { x: 0, y: 0, sprite: "codo", rotation: 90 },
+      { x: 0, y: 1, sprite: "tubo", rotation: 0 },
+    ],
+  },
+};
+
+const boneTemplates = [
+  { key: "hueso1", span: 1, rotations: [0], cost: 1 },
+  { key: "hueso2", span: 2, rotations: [0, 90], cost: 2 },
+  { key: "hueso3", span: 3, rotations: [0, 90], cost: 3 },
+];
+
+const board = createBoard();
+
+const state = {
+  activePiece: null,
+  activeFood: null,
+  bones: [],
+  entries: [],
+  level: 1,
+  score: 0,
+  lastDropAt: 0,
+  piecesSinceFood: 0,
+  softDrop: false,
+  paused: false,
+  nextPieceId: 1,
+  nextEntity: null,
+  lastSpawnType: "piece",
+  elapsedMs: 0,
+  lastFrameAt: 0,
+  savedPiece: null,
+  canSavePiece: true,
+  boneCreditsAvailable: 0,
+  nextBoneId: 1,
+  awaitingStart: false,
+  effects: [],
+  levelComplete: false,
+  failed: false,
+  pathHighlight: [],
+  pathBlinkMs: 0,
+  bannerText: "",
+  bannerMs: 0,
+  modalMode: null,
+  currentMusicKey: null,
+};
+
+const FOOD_SPAWN_WEIGHT = 18;
+
+Promise.all(
+  [
+    ...Object.entries(imagePaths).map(([key, src]) => loadImage(key, src)),
+    ...Object.entries(animatedSpritePaths).flatMap(([key, sources]) =>
+      sources.map((src, index) => loadAnimationFrame(key, index, src))
+    ),
+  ]
+).then(() => {
+  loadLevel(1, { resetScore: true, resetClock: true });
+  requestAnimationFrame(frame);
+});
+
+function createBoard() {
+  return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+}
+
+function loadImage(key, src) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => {
+      images[key] = image;
+      resolve();
+    };
+    image.onerror = reject;
+    image.src = src;
+  });
+}
+
+function loadAnimationFrame(key, index, src) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => {
+      animatedImages[key][index] = image;
+      resolve();
+    };
+    image.onerror = reject;
+    image.src = src;
+  });
+}
+
+function createSounds() {
+  const loadedSounds = {};
+  for (const [key, src] of Object.entries(soundPaths)) {
+    const audio = new Audio(src);
+    audio.preload = "auto";
+    if (key.startsWith("music")) {
+      audio.loop = true;
+      audio.volume = 0.32;
+    }
+    loadedSounds[key] = audio;
+  }
+  return loadedSounds;
+}
+
+function playSound(key) {
+  const base = sounds[key];
+  if (!base) {
+    return;
+  }
+
+  if (key.startsWith("music")) {
+    ensureMusicPlaying();
+    return;
+  }
+
+  const audio = base.cloneNode();
+  audio.volume = key === "coin" ? 0.42 : 0.58;
+  audio.play().catch(() => {});
+}
+
+function ensureMusicPlaying(reset = false) {
+  const targetKey = getMusicKeyForLevel(state.level);
+  const music = sounds[targetKey];
+  if (!music) {
+    return;
+  }
+
+  if (state.currentMusicKey && state.currentMusicKey !== targetKey && sounds[state.currentMusicKey]) {
+    sounds[state.currentMusicKey].pause();
+    sounds[state.currentMusicKey].currentTime = 0;
+  }
+
+  if (reset) {
+    music.currentTime = 0;
+  }
+
+  if (music.paused) {
+    music.play().catch(() => {});
+  }
+
+  state.currentMusicKey = targetKey;
+}
+
+function getMusicKeyForLevel(level) {
+  if (level >= 7) {
+    return "music3";
+  }
+  if (level >= 4) {
+    return "music2";
+  }
+  return "music1";
+}
+
+function clearBoard() {
+  for (let row = 0; row < ROWS; row += 1) {
+    for (let col = 0; col < COLS; col += 1) {
+      board[row][col] = null;
+    }
+  }
+}
+
+function resetPrototype() {
+  ensureMusicPlaying(true);
+  loadLevel(1, { resetScore: true, resetClock: true });
+}
+
+function loadLevel(level, options = {}) {
+  const { resetScore = false, resetClock = false } = options;
+  clearBoard();
+  state.level = level;
+  ensureMusicPlaying();
+  state.entries = generateLevelEntries(level);
+  state.activePiece = null;
+  state.activeFood = null;
+  state.bones = generateBones();
+  if (resetScore) {
+    state.score = 0;
+  }
+  state.lastDropAt = 0;
+  state.piecesSinceFood = 0;
+  state.softDrop = false;
+  state.paused = false;
+  state.levelComplete = false;
+  state.failed = false;
+  state.nextPieceId = 1;
+  state.nextEntity = drawRandomSpawnEntity(null);
+  state.lastSpawnType = "piece";
+  state.savedPiece = null;
+  state.canSavePiece = true;
+  state.boneCreditsAvailable = 0;
+  state.nextBoneId = state.bones.length + 1;
+  state.awaitingStart = true;
+  if (resetClock) {
+    state.elapsedMs = 0;
+    state.lastFrameAt = 0;
+  }
+  state.effects = [];
+  state.pathHighlight = [];
+  state.pathBlinkMs = 0;
+  state.bannerText = "Conecta las tripas con el trasero";
+  state.bannerMs = 1800;
+  state.modalMode = null;
+  markStaticActors(state.bones);
+  hideModal();
+  syncPauseButton();
+  syncHud();
+}
+
+function generateBones() {
+  const bones = [];
+  let credits = getBoneCredits(state.level);
+  let attempts = 0;
+  let nextBoneId = 1;
+
+  while (credits > 0 && attempts < 260) {
+    attempts += 1;
+
+    const affordable = boneTemplates.filter((template) => {
+      if (template.cost > credits) {
+        return false;
+      }
+
+      if (state.level < 3 && template.key !== "hueso1") {
+        return false;
+      }
+
+      if (state.level >= 3 && state.level < 6 && template.key === "hueso3") {
+        return false;
+      }
+
+      return true;
+    });
+    if (affordable.length === 0) {
+      break;
+    }
+
+    const template = affordable[Math.floor(Math.random() * affordable.length)];
+    const rotation = template.rotations[Math.floor(Math.random() * template.rotations.length)];
+    const horizontal = rotation % 180 === 0;
+    const minCol = 0;
+    const maxCol = horizontal ? COLS - template.span : COLS - 1;
+    const minRow = 2;
+    const maxRow = horizontal ? ROWS - 2 : ROWS - 1 - (template.span - 1);
+
+    if (maxCol < minCol || maxRow < minRow) {
+      continue;
+    }
+
+    const col = minCol + Math.floor(Math.random() * (maxCol - minCol + 1));
+    const row = pickLowerBiasedRow(minRow, maxRow);
+    const candidate = {
+      type: "bone",
+      boneId: nextBoneId,
+      key: template.key,
+      span: template.span,
+      rotation,
+      col,
+      row,
+    };
+
+    if (canPlaceBone(candidate, bones)) {
+      bones.push(candidate);
+      nextBoneId += 1;
+      credits -= template.cost;
+    }
+  }
+
+  return bones;
+}
+
+function pickLowerBiasedRow(minRow, maxRow) {
+  const t = 1 - Math.pow(Math.random(), 1.8);
+  return minRow + Math.floor(t * (maxRow - minRow + 1));
+}
+
+function canPlaceBone(candidate, bones) {
+  const cells = getActorCells(candidate);
+
+  for (const cell of cells) {
+    if (!isInside(cell.col, cell.row)) {
+      return false;
+    }
+
+    if (cell.row < 2 || cell.row === ROWS - 1) {
+      return false;
+    }
+
+    if (isInBoneSafeZone(cell.col, cell.row)) {
+      return false;
+    }
+
+    for (const bone of bones) {
+      const otherCells = getActorCells(bone);
+      for (const otherCell of otherCells) {
+        if (otherCell.col === cell.col && otherCell.row === cell.row) {
+          return false;
+        }
+      }
+    }
+  }
+
+  return true;
+}
+
+function isInBoneSafeZone(col, row) {
+  return (
+    col >= BONE_SAFE_ZONE.colStart &&
+    col <= BONE_SAFE_ZONE.colEnd &&
+    row >= BONE_SAFE_ZONE.rowStart &&
+    row <= BONE_SAFE_ZONE.rowEnd
+  );
+}
+
+function getBoneCredits(level) {
+  return 10 + (level - 1) * 4;
+}
+
+function getEntryCountForLevel(level) {
+  return ((level - 1) % 3) + 1;
+}
+
+function getEntryBand(level) {
+  if (level >= 7) {
+    return 3;
+  }
+  if (level >= 4) {
+    return 2;
+  }
+  return 1;
+}
+
+function generateLevelEntries(level) {
+  const band = getEntryBand(level);
+  const targetCount = getEntryCountForLevel(level);
+  const entries = [];
+  const candidates = buildEntryCandidates(band);
+
+  while (candidates.length > 0 && entries.length < targetCount) {
+    const index = Math.floor(Math.random() * candidates.length);
+    const candidate = candidates.splice(index, 1)[0];
+    if (isEntrySeparated(candidate, entries, 2)) {
+      entries.push(candidate);
+    }
+  }
+
+  return entries;
+}
+
+function buildEntryCandidates(band) {
+  const candidates = [];
+  if (band === 1) {
+    for (let row = 1; row <= 5; row += 1) {
+      candidates.push({ side: "left", col: 0, row });
+      candidates.push({ side: "right", col: COLS - 1, row });
+    }
+    return candidates;
+  }
+
+  if (band === 2) {
+    for (let col = 1; col <= 2; col += 1) {
+      candidates.push({ side: "up", col, row: 0 });
+      candidates.push({ side: "up", col: COLS - 1 - col, row: 0 });
+    }
+    for (let row = 1; row <= 3; row += 1) {
+      candidates.push({ side: "left", col: 0, row });
+      candidates.push({ side: "right", col: COLS - 1, row });
+    }
+    return candidates;
+  }
+
+  for (let col = 1; col <= COLS - 2; col += 1) {
+    candidates.push({ side: "up", col, row: 0 });
+  }
+  candidates.push({ side: "left", col: 0, row: 1 });
+  candidates.push({ side: "right", col: COLS - 1, row: 1 });
+  return candidates;
+}
+
+function isEntrySeparated(candidate, entries, minDistance) {
+  return entries.every((entry) => {
+    const sameSide = entry.side === candidate.side;
+    const distance = Math.abs(entry.col - candidate.col) + Math.abs(entry.row - candidate.row);
+    if (sameSide) {
+      return distance > minDistance;
+    }
+    return distance > 1;
+  });
+}
+
+function markStaticActors(actors) {
+  for (const actor of actors) {
+    const cells = getActorCells(actor);
+    for (const cell of cells) {
+      board[cell.row][cell.col] = {
+        type: "bone",
+        boneId: actor.boneId,
+        key: actor.key,
+        rotation: actor.rotation,
+        span: actor.span,
+        anchorCol: actor.col,
+        anchorRow: actor.row,
+      };
+    }
+  }
+}
+
+function getActorCells(actor) {
+  if (actor.span === 1) {
+    return [{ col: actor.col, row: actor.row }];
+  }
+
+  const cells = [];
+  const vertical = actor.rotation % 180 !== 0;
+
+  for (let step = 0; step < actor.span; step += 1) {
+    cells.push({
+      col: actor.col + (vertical ? 0 : step),
+      row: actor.row + (vertical ? step : 0),
+    });
+  }
+
+  return cells;
+}
+
+function getPieceCells(piece, col, row, rotationIndex) {
+  if (piece.actorType === "bone") {
+    const span = piece.span ?? 1;
+    const vertical = rotationIndex % 2 === 1;
+    const cells = [];
+    for (let step = 0; step < span; step += 1) {
+      cells.push({
+        col: col + (vertical ? 0 : step),
+        row: row + (vertical ? step : 0),
+      });
+    }
+    return cells;
+  }
+
+  const layout = getShapeLayout(piece.kind, rotationIndex);
+  if (layout) {
+    return layout.cells.map((cell) => ({
+      col: col + cell.x,
+      row: row + cell.y,
+    }));
+  }
+
+  return [{ col, row }];
+}
+
+function canPlacePiece(piece, col, row, rotationIndex) {
+  const cells = getPieceCells(piece, col, row, rotationIndex);
+
+  for (const cell of cells) {
+    if (!isInside(cell.col, cell.row)) {
+      return false;
+    }
+
+    if (board[cell.row][cell.col] !== null) {
+      return false;
+    }
+
+    if (state.activeFood && state.activeFood.col === cell.col && state.activeFood.row === cell.row) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function getImpactedFoods(piece, col, row, rotationIndex) {
+  const cells = getPieceCells(piece, col, row, rotationIndex);
+  const foods = [];
+
+  for (const cell of cells) {
+    if (!isInside(cell.col, cell.row)) {
+      return [];
+    }
+
+    const entry = board[cell.row][cell.col];
+    if (!entry) {
+      continue;
+    }
+
+    if (entry.type === "food") {
+      foods.push(cell);
+      continue;
+    }
+
+    return [];
+  }
+
+  return foods;
+}
+
+function getPieceFromBoardEntry(col, row, entry) {
+  return {
+    kind: entry.kind,
+    rotation: entry.rotation,
+    col,
+    row,
+    anchorCol: entry.anchorCol ?? col,
+    anchorRow: entry.anchorRow ?? row,
+  };
+}
+
+function getShapeLayout(kind, rotationIndexOrTurns) {
+  const definition = pieceShapeDefinitions[kind];
+  if (!definition) {
+    return null;
+  }
+
+  let width = definition.width;
+  let height = definition.height;
+  let cells = definition.cells.map((cell) => ({ ...cell }));
+  let ports = definition.ports.map((port) => ({ ...port }));
+  let tiles = (definition.tiles ?? []).map((tile) => ({ ...tile }));
+  const turns = ((rotationIndexOrTurns % 4) + 4) % 4;
+
+  for (let step = 0; step < turns; step += 1) {
+    cells = cells.map((cell) => ({
+      x: height - 1 - cell.y,
+      y: cell.x,
+    }));
+    ports = ports.map((port) => ({
+      x: height - 1 - port.y,
+      y: port.x,
+      side: rotateSideClockwise(port.side),
+    }));
+    tiles = tiles.map((tile) => ({
+      ...tile,
+      x: height - 1 - tile.y,
+      y: tile.x,
+      rotation: (tile.rotation + 90) % 360,
+    }));
+    [width, height] = [height, width];
+  }
+
+  return { width, height, cells, ports, tiles };
+}
+
+function getPieceBounds(kind, rotationIndexOrTurns) {
+  const layout = getShapeLayout(kind, rotationIndexOrTurns);
+  if (layout) {
+    return {
+      width: layout.width,
+      height: layout.height,
+    };
+  }
+
+  return { width: 1, height: 1 };
+}
+
+function rotateSideClockwise(side) {
+  if (side === "up") {
+    return "right";
+  }
+  if (side === "right") {
+    return "down";
+  }
+  if (side === "down") {
+    return "left";
+  }
+  return "up";
+}
+
+function spawnNextEntity() {
+  if (state.levelComplete || state.failed || state.awaitingStart) {
+    return;
+  }
+
+  const entity = state.nextEntity ?? drawRandomSpawnEntity(state.lastSpawnType);
+  let spawnedType = null;
+
+  if (entity.type === "food") {
+    if (spawnFood(entity.key)) {
+      spawnedType = "food";
+    } else {
+      const fallbackTemplate = drawRandomPieceTemplate();
+      spawnPiece(fallbackTemplate);
+      spawnedType = state.activePiece ? "piece" : null;
+    }
+  } else if (entity.type === "bone") {
+    spawnBone(entity.template);
+    spawnedType = state.activePiece ? "bone" : null;
+  } else {
+    spawnPiece(entity.template);
+    spawnedType = state.activePiece ? "piece" : null;
+  }
+
+  if (spawnedType) {
+    state.lastSpawnType = spawnedType;
+    state.nextEntity = drawRandomSpawnEntity(spawnedType);
+  }
+
+  state.lastDropAt = performance.now() - Math.min(getCurrentFallInterval() * 0.68, 420);
+  syncHud();
+}
+
+function shouldSpawnFood(previousType) {
+  if (previousType === "food") {
+    return false;
+  }
+
+  const pieceWeightTotal = pieceTemplates.reduce((sum, template) => sum + template.weight, 0);
+  const totalWeight = pieceWeightTotal + FOOD_SPAWN_WEIGHT;
+  return Math.random() * totalWeight < FOOD_SPAWN_WEIGHT;
+}
+
+function spawnPiece(template = drawRandomPieceTemplate()) {
+  state.activePiece = {
+    ...template,
+    actorType: "piece",
+    col: PIECE_SPAWN_COL,
+    row: 0,
+    rotationIndex: template.rotationIndex,
+  };
+  state.canSavePiece = true;
+
+  if (!canPlacePiece(state.activePiece, state.activePiece.col, state.activePiece.row, state.activePiece.rotationIndex)) {
+    state.activePiece = null;
+    triggerFailure("No hay espacio para colocar mas piezas.");
+  }
+}
+
+function spawnBone(template) {
+  const widthCells = template.rotationIndex % 2 === 1 ? 1 : template.span;
+  const candidateCols = [];
+  for (let col = 0; col <= COLS - widthCells; col += 1) {
+    if (
+      canPlacePiece(
+        { ...template, actorType: "bone", col, row: 0 },
+        col,
+        0,
+        template.rotationIndex
+      )
+    ) {
+      candidateCols.push(col);
+    }
+  }
+
+  if (candidateCols.length === 0) {
+    triggerFailure("No hay espacio para colocar mas piezas.");
+    return;
+  }
+
+  state.activePiece = {
+    ...template,
+    actorType: "bone",
+    col: candidateCols[Math.floor(Math.random() * candidateCols.length)],
+    row: 0,
+  };
+  state.canSavePiece = false;
+
+  if (!canPlacePiece(state.activePiece, state.activePiece.col, state.activePiece.row, state.activePiece.rotationIndex)) {
+    state.activePiece = null;
+    triggerFailure("No hay espacio para colocar mas piezas.");
+    return;
+  }
+
+  state.boneCreditsAvailable = Math.max(0, state.boneCreditsAvailable - template.cost);
+}
+
+function drawRandomPieceTemplate() {
+  const boostSingles = hasPiecesNearEntryZone();
+  const weightedTemplates = pieceTemplates.map((template) => ({
+    template,
+    weight:
+      boostSingles && (template.kind === "tubo" || template.kind === "codo")
+        ? template.weight * 2
+        : template.weight,
+  }));
+  const totalWeight = weightedTemplates.reduce((sum, entry) => sum + entry.weight, 0);
+  let roll = Math.random() * totalWeight;
+
+  for (const entry of weightedTemplates) {
+    roll -= entry.weight;
+    if (roll <= 0) {
+      return {
+        ...entry.template,
+        rotationIndex: Math.floor(Math.random() * entry.template.maxRotation),
+      };
+    }
+  }
+
+  return {
+    ...pieceTemplates[0],
+    rotationIndex: Math.floor(Math.random() * pieceTemplates[0].maxRotation),
+  };
+}
+
+function hasPiecesNearEntryZone() {
+  if (state.entries.length === 0) {
+    return false;
+  }
+
+  for (let row = 0; row < ROWS; row += 1) {
+    for (let col = 0; col < COLS; col += 1) {
+      const entry = board[row][col];
+      if (!entry || entry.type !== "piece") {
+        continue;
+      }
+
+      if (isInEntrySupportZone(col, row)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+function isInEntrySupportZone(col, row) {
+  return state.entries.some((entry) => {
+    if (entry.side === "up") {
+      const relative = Math.abs(col - entry.col);
+      if (row <= 4 && relative <= 2) {
+        return true;
+      }
+      return row <= 6 && relative <= 3;
+    }
+
+    if (entry.side === "left") {
+      return col <= 2 && Math.abs(row - entry.row) <= 2;
+    }
+
+    if (entry.side === "right") {
+      return col >= COLS - 3 && Math.abs(row - entry.row) <= 2;
+    }
+
+    return false;
+  });
+}
+
+function drawRandomSpawnEntity(previousType) {
+  const boneEntity = drawRandomBoneEntity();
+  const pieceWeightTotal = pieceTemplates.reduce((sum, template) => sum + template.weight, 0);
+  const totalWeight = pieceWeightTotal + FOOD_SPAWN_WEIGHT + (boneEntity ? BONE_SPAWN_WEIGHT : 0);
+  let roll = Math.random() * totalWeight;
+
+  roll -= FOOD_SPAWN_WEIGHT;
+  if (previousType !== "food" && roll < 0) {
+    return {
+      type: "food",
+      key: randomFoodKey(),
+    };
+  }
+
+  if (boneEntity) {
+    roll -= BONE_SPAWN_WEIGHT;
+    if (roll < 0) {
+      return boneEntity;
+    }
+  }
+
+  return {
+    type: "piece",
+    template: drawRandomPieceTemplate(),
+  };
+}
+
+function drawRandomBoneEntity() {
+  const affordable = boneTemplates.filter((template) => {
+    if (template.cost > state.boneCreditsAvailable) {
+      return false;
+    }
+    if (state.level < 3 && template.key !== "hueso1") {
+      return false;
+    }
+    if (state.level >= 3 && state.level < 6 && template.key === "hueso3") {
+      return false;
+    }
+    return true;
+  });
+
+  if (affordable.length === 0) {
+    return null;
+  }
+
+  const template = affordable[Math.floor(Math.random() * affordable.length)];
+  const rotation = template.rotations[Math.floor(Math.random() * template.rotations.length)];
+  return {
+    type: "bone",
+    template: {
+      actorType: "bone",
+      key: template.key,
+      span: template.span,
+      rotation,
+      rotationIndex: rotation % 180 === 0 ? 0 : 1,
+      maxRotation: template.rotations.length,
+      cost: template.cost,
+      score: 0,
+    },
+  };
+}
+
+function spawnFood(key = randomFoodKey()) {
+  const openColumns = SPAWN_COLUMNS.filter(
+    (col) => !isBlocked(col, 0, { ignoreActiveFood: true })
+  );
+
+  if (openColumns.length === 0) {
+    return false;
+  }
+
+  state.activeFood = {
+    key,
+    col: openColumns[Math.floor(Math.random() * openColumns.length)],
+    row: 0,
+  };
+
+  return true;
+}
+
+function frame(timestamp) {
+  let deltaMs = 0;
+  if (state.lastFrameAt) {
+    deltaMs = timestamp - state.lastFrameAt;
+  }
+
+  if (!state.paused && !state.levelComplete && !state.failed) {
+    if (state.lastFrameAt) {
+      state.elapsedMs += deltaMs;
+      updateEffects(deltaMs);
+      state.pathBlinkMs += deltaMs;
+      state.bannerMs = Math.max(0, state.bannerMs - deltaMs);
+    }
+    state.lastFrameAt = timestamp;
+
+    if (state.awaitingStart) {
+      if (state.bannerMs <= 0) {
+        state.awaitingStart = false;
+        state.bannerText = "";
+        spawnNextEntity();
+        state.lastDropAt = timestamp;
+      }
+      timerValue.textContent = formatElapsedTime(state.elapsedMs);
+      render();
+      requestAnimationFrame(frame);
+      return;
+    }
+
+    if (!state.activePiece && !state.activeFood) {
+      spawnNextEntity();
+    }
+
+    if (!state.lastDropAt) {
+      state.lastDropAt = timestamp;
+    }
+
+    if (timestamp - state.lastDropAt >= getCurrentFallInterval()) {
+      const dropMarker = state.lastDropAt;
+      if (state.activeFood) {
+        dropFood();
+      } else {
+        dropPiece();
+      }
+      if (state.lastDropAt === dropMarker) {
+        state.lastDropAt = timestamp;
+      }
+    }
+  } else {
+    if (deltaMs && (state.levelComplete || state.failed)) {
+      updateEffects(deltaMs);
+      state.pathBlinkMs += deltaMs;
+    }
+    state.lastFrameAt = timestamp;
+  }
+
+  timerValue.textContent = formatElapsedTime(state.elapsedMs);
+  render();
+  requestAnimationFrame(frame);
+}
+
+function dropPiece() {
+  if (!state.activePiece || state.paused || state.levelComplete) {
+    return;
+  }
+
+  const nextRow = state.activePiece.row + 1;
+  if (canPlacePiece(state.activePiece, state.activePiece.col, nextRow, state.activePiece.rotationIndex)) {
+    state.activePiece.row = nextRow;
+    return;
+  }
+
+  const impactedFoods = getImpactedFoods(
+    state.activePiece,
+    state.activePiece.col,
+    nextRow,
+    state.activePiece.rotationIndex
+  );
+
+  if (impactedFoods.length === 1) {
+    const targetFood = impactedFoods[0];
+    const resolution = tryResolveSettledFoodWithPiece(
+      targetFood.col,
+      targetFood.row,
+      "down",
+      state.activePiece.col,
+      nextRow,
+      state.activePiece.rotationIndex,
+      null
+    );
+    if (resolution.ok) {
+      state.activePiece.row = nextRow;
+      return;
+    }
+  }
+
+  const completedLevel = lockPiece();
+  state.activePiece = null;
+  if (!completedLevel) {
+    spawnNextEntity();
+  }
+}
+
+function lockPiece() {
+  if (state.activePiece.actorType === "bone") {
+    lockBone();
+    clearCompletedRows();
+    return checkLevelCompletion();
+  }
+
+  const layout = getShapeLayout(state.activePiece.kind, state.activePiece.rotationIndex);
+  if (!layout) {
+    return false;
+  }
+
+  for (const tile of layout.tiles ?? []) {
+    const col = state.activePiece.col + tile.x;
+    const row = state.activePiece.row + tile.y;
+    if (!isInside(col, row)) {
+      return;
+    }
+
+    board[row][col] = {
+      type: "piece",
+      kind: tile.sprite === "tubo" ? "tuboUnit" : "codo",
+      rotation: tile.rotation,
+    };
+  }
+
+  state.score += state.activePiece.score;
+  clearCompletedRows();
+  return checkLevelCompletion();
+}
+
+function lockBone() {
+  const rotation = state.activePiece.rotationIndex % 2 === 1 ? 90 : 0;
+  const boneId = state.nextBoneId;
+  const span = state.activePiece.span ?? 1;
+  const key = state.activePiece.key;
+  const actor = {
+    type: "bone",
+    boneId,
+    key,
+    span,
+    rotation,
+    col: state.activePiece.col,
+    row: state.activePiece.row,
+  };
+
+  for (const cell of getActorCells(actor)) {
+    board[cell.row][cell.col] = {
+      type: "bone",
+      boneId,
+      key,
+      rotation,
+      span,
+      anchorCol: actor.col,
+      anchorRow: actor.row,
+    };
+  }
+
+  state.nextBoneId += 1;
+  state.bones.push(actor);
+}
+
+function dropFood() {
+  if (!state.activeFood || state.paused || state.levelComplete) {
+    return;
+  }
+
+  const nextRow = state.activeFood.row + 1;
+  const currentCol = state.activeFood.col;
+
+  if (nextRow >= ROWS) {
+    if (EXIT_COLUMNS.includes(currentCol)) {
+      resolveFoodAtExit(currentCol);
+    } else {
+      settleFood();
+    }
+    return;
+  }
+
+  const nextCell = board[nextRow][currentCol];
+
+  if (!nextCell) {
+    state.activeFood.row = nextRow;
+    return;
+  }
+
+  if (nextCell.type === "piece") {
+    const route = traceFoodPathFromPiece(
+      getPieceFromBoardEntry(currentCol, nextRow, nextCell),
+      "up"
+    );
+
+    if (applyRouteToActiveFood(route)) {
+      return;
+    }
+  }
+
+  settleFood();
+}
+
+function settleFood() {
+  if (!state.activeFood) {
+    return;
+  }
+
+  const { col, row, key } = state.activeFood;
+
+  if (row === ROWS - 1 && EXIT_COLUMNS.includes(col)) {
+    resolveFoodAtExit(col);
+    return;
+  }
+
+  board[row][col] = {
+    type: "food",
+    key,
+  };
+
+  state.activeFood = null;
+  clearCompletedRows();
+  spawnNextEntity();
+}
+
+function resolveFoodAtExit(col) {
+  if (EXIT_COLUMNS.includes(col)) {
+    awardFoodScore(col, ROWS - 1);
+  }
+
+  state.activeFood = null;
+  spawnNextEntity();
+}
+
+function awardFoodScore(col = null, row = null) {
+  state.score += 100;
+  playSound("coin");
+  if (col !== null && row !== null) {
+    spawnScorePopup(col, row, "100");
+    spawnBurst(col, row, "#ffd85f", 7, 18);
+  }
+}
+
+function clearCompletedRows() {
+  const fullRows = [];
+  for (let row = 0; row < ROWS; row += 1) {
+    let isFull = true;
+    for (let col = 0; col < COLS; col += 1) {
+      if (board[row][col] === null) {
+        isFull = false;
+        break;
+      }
+    }
+
+    if (isFull) {
+      fullRows.push(row);
+    }
+  }
+
+  if (fullRows.length === 0) {
+    return;
+  }
+
+  playSound("explosion");
+  let restoredCredits = 0;
+
+  for (const row of fullRows) {
+    for (let col = 0; col < COLS; col += 1) {
+      if (board[row][col]?.type === "bone") {
+        restoredCredits += 1;
+      }
+      board[row][col] = null;
+    }
+  }
+
+  state.boneCreditsAvailable += restoredCredits;
+
+  for (const row of fullRows) {
+    for (let col = 0; col < COLS; col += 1) {
+      spawnRowFlash(col, row);
+      spawnBurst(col, row, "#8de3ff", 9, 26);
+    }
+  }
+
+  collapseRows(fullRows);
+  rebuildBonesFromBoard();
+}
+
+function collapseRows(fullRows) {
+  const clearedRows = new Set(fullRows);
+  const nextBoard = createBoard();
+  let targetRow = ROWS - 1;
+
+  for (let sourceRow = ROWS - 1; sourceRow >= 0; sourceRow -= 1) {
+    if (clearedRows.has(sourceRow)) {
+      continue;
+    }
+
+    for (let col = 0; col < COLS; col += 1) {
+      nextBoard[targetRow][col] = board[sourceRow][col] ? { ...board[sourceRow][col] } : null;
+    }
+    targetRow -= 1;
+  }
+
+  for (let row = 0; row < ROWS; row += 1) {
+    for (let col = 0; col < COLS; col += 1) {
+      board[row][col] = nextBoard[row][col];
+    }
+  }
+}
+
+function rebuildBonesFromBoard() {
+  const visited = new Set();
+  const rebuiltBones = [];
+  let nextBoneId = 1;
+
+  for (let row = 0; row < ROWS; row += 1) {
+    for (let col = 0; col < COLS; col += 1) {
+      const entry = board[row][col];
+      if (!entry || entry.type !== "bone") {
+        continue;
+      }
+
+      const cellKey = `${col}:${row}`;
+      if (visited.has(cellKey)) {
+        continue;
+      }
+
+      const vertical = entry.rotation % 180 !== 0;
+      const deltaCol = vertical ? 0 : 1;
+      const deltaRow = vertical ? 1 : 0;
+
+      let startCol = col;
+      let startRow = row;
+      while (true) {
+        const prevCol = startCol - deltaCol;
+        const prevRow = startRow - deltaRow;
+        if (!isInside(prevCol, prevRow)) {
+          break;
+        }
+
+        const prevEntry = board[prevRow][prevCol];
+        if (
+          !prevEntry ||
+          prevEntry.type !== "bone" ||
+          prevEntry.boneId !== entry.boneId ||
+          prevEntry.rotation !== entry.rotation
+        ) {
+          break;
+        }
+
+        startCol = prevCol;
+        startRow = prevRow;
+      }
+
+      const cells = [];
+      let currentCol = startCol;
+      let currentRow = startRow;
+      while (isInside(currentCol, currentRow)) {
+        const currentEntry = board[currentRow][currentCol];
+        if (
+          !currentEntry ||
+          currentEntry.type !== "bone" ||
+          currentEntry.boneId !== entry.boneId ||
+          currentEntry.rotation !== entry.rotation
+        ) {
+          break;
+        }
+
+        visited.add(`${currentCol}:${currentRow}`);
+        cells.push({ col: currentCol, row: currentRow });
+        currentCol += deltaCol;
+        currentRow += deltaRow;
+      }
+
+      if (cells.length === 0) {
+        continue;
+      }
+
+      const span = Math.min(cells.length, 3);
+      const key = span === 1 ? "hueso1" : span === 2 ? "hueso2" : "hueso3";
+      const anchorCol = Math.min(...cells.map((cell) => cell.col));
+      const anchorRow = Math.min(...cells.map((cell) => cell.row));
+
+      rebuiltBones.push({
+        type: "bone",
+        boneId: nextBoneId,
+        key,
+        span,
+        rotation: entry.rotation,
+        col: anchorCol,
+        row: anchorRow,
+      });
+
+      for (const cell of cells) {
+        board[cell.row][cell.col] = {
+          type: "bone",
+          boneId: nextBoneId,
+          key,
+          span,
+          rotation: entry.rotation,
+          anchorCol,
+          anchorRow,
+        };
+      }
+
+      nextBoneId += 1;
+    }
+  }
+
+  state.bones = rebuiltBones;
+}
+
+function spawnScorePopup(col, row, text) {
+  state.effects.push({
+    type: "text",
+    x: BOARD_X + col * CELL + CELL / 2,
+    y: BOARD_Y + row * CELL + CELL / 2,
+    vy: -34,
+    life: 0,
+    maxLife: 620,
+    text,
+  });
+}
+
+function spawnRowFlash(col, row) {
+  state.effects.push({
+    type: "rowflash",
+    x: BOARD_X + col * CELL,
+    y: BOARD_Y + row * CELL,
+    life: 0,
+    maxLife: 220,
+  });
+}
+
+function spawnBurst(col, row, color, count = 7, speed = 18) {
+  const centerX = BOARD_X + col * CELL + CELL / 2;
+  const centerY = BOARD_Y + row * CELL + CELL / 2;
+  for (let index = 0; index < count; index += 1) {
+    const angle = (Math.PI * 2 * index) / count + Math.random() * 0.35;
+    const velocity = speed * (0.7 + Math.random() * 0.65);
+    state.effects.push({
+      type: "burst",
+      x: centerX,
+      y: centerY,
+      vx: Math.cos(angle) * velocity,
+      vy: Math.sin(angle) * velocity,
+      life: 0,
+      maxLife: 380,
+      color,
+      radius: 4 + Math.random() * 5,
+    });
+  }
+}
+
+function updateEffects(deltaMs) {
+  if (state.effects.length === 0) {
+    return;
+  }
+
+  state.effects = state.effects
+    .map((effect) => {
+      const next = { ...effect, life: effect.life + deltaMs };
+      const dt = deltaMs / 1000;
+
+      if (next.type === "text") {
+        next.y += next.vy * dt;
+      } else if (next.type === "burst") {
+        next.x += next.vx * dt;
+        next.y += next.vy * dt;
+      }
+
+      return next;
+    })
+    .filter((effect) => effect.life < effect.maxLife);
+}
+
+function movePiece(direction) {
+  if (!state.activePiece || state.paused || state.levelComplete || state.activePiece.actorType === "bone") {
+    return;
+  }
+
+  const nextCol = state.activePiece.col + direction;
+  const nextRow = state.activePiece.row;
+  const nextRotationIndex = state.activePiece.rotationIndex;
+
+  if (canPlacePiece(state.activePiece, nextCol, nextRow, nextRotationIndex)) {
+    state.activePiece.col = nextCol;
+    return;
+  }
+
+  const impactedFoods = getImpactedFoods(
+    state.activePiece,
+    nextCol,
+    nextRow,
+    nextRotationIndex
+  );
+
+  if (impactedFoods.length === 1) {
+    const targetFood = impactedFoods[0];
+    const resolution = tryResolveSettledFoodWithPiece(
+      targetFood.col,
+      targetFood.row,
+      direction === 1 ? "left" : "right",
+      nextCol,
+      nextRow,
+      nextRotationIndex,
+      direction === 1 ? "right" : "left"
+    );
+    if (resolution.ok) {
+      state.activePiece.col = nextCol;
+    }
+  }
+}
+
+function rotatePiece() {
+  if (!state.activePiece || state.paused || state.levelComplete || state.activePiece.actorType === "bone") {
+    return;
+  }
+
+  const nextRotationIndex = (state.activePiece.rotationIndex + 1) % state.activePiece.maxRotation;
+  if (canPlacePiece(state.activePiece, state.activePiece.col, state.activePiece.row, nextRotationIndex)) {
+    state.activePiece.rotationIndex = nextRotationIndex;
+    syncHud();
+  }
+}
+
+function tryResolveSettledFoodWithPiece(foodCol, foodRow, entrySide, anchorCol, anchorRow, rotationIndex, shoveSide) {
+  const foodEntry = board[foodRow][foodCol];
+  if (!foodEntry || foodEntry.type !== "food" || !state.activePiece) {
+    return { ok: false, absorbed: false };
+  }
+
+  const layout = getShapeLayout(state.activePiece.kind, rotationIndex);
+  if (!layout) {
+    return { ok: false, absorbed: false };
+  }
+
+  const impactedTile = (layout.tiles ?? []).find((tile) => {
+    const col = anchorCol + tile.x;
+    const row = anchorRow + tile.y;
+    return col === foodCol && row === foodRow;
+  });
+
+  if (!impactedTile) {
+    return { ok: false, absorbed: false };
+  }
+
+  const contactPiece = {
+    kind: impactedTile.sprite === "tubo" ? "tuboUnit" : "codo",
+    rotation: impactedTile.rotation,
+    col: foodCol,
+    row: foodRow,
+    anchorCol: foodCol,
+    anchorRow: foodRow,
+  };
+  const route = traceFoodPathFromPiece(contactPiece, entrySide);
+
+  if (route.kind === "blocked") {
+    return shoveSide ? shoveFoodSideways(foodCol, foodRow, shoveSide) : { ok: false, absorbed: false };
+  }
+
+  return applyRouteToSettledFood(foodEntry, foodCol, foodRow, route);
+}
+
+function applyRouteToActiveFood(route) {
+  if (!state.activeFood || route.kind === "blocked") {
+    return false;
+  }
+
+  awardFoodScore(state.activeFood.col, state.activeFood.row);
+  state.activeFood = null;
+  spawnNextEntity();
+  return true;
+}
+
+function applyRouteToSettledFood(foodEntry, sourceCol, sourceRow, route) {
+  if (route.kind === "blocked") {
+    return { ok: false, absorbed: false };
+  }
+
+  board[sourceRow][sourceCol] = null;
+  awardFoodScore(sourceCol, sourceRow);
+  syncHud();
+  return { ok: true, absorbed: true };
+}
+
+function pushSettledFood(col, row, side) {
+  const foodEntry = board[row][col];
+  if (!foodEntry || foodEntry.type !== "food") {
+    return false;
+  }
+
+  const delta = directionToDelta(side);
+  const nextCol = col + delta.x;
+  const nextRow = row + delta.y;
+
+  if (nextRow >= ROWS) {
+    if (side === "down" && EXIT_COLUMNS.includes(nextCol)) {
+      board[row][col] = null;
+      awardFoodScore(nextCol, ROWS - 1);
+      syncHud();
+      return true;
+    }
+    return false;
+  }
+
+  if (!isInside(nextCol, nextRow)) {
+    return false;
+  }
+
+  const nextEntry = board[nextRow][nextCol];
+  if (!nextEntry) {
+    board[nextRow][nextCol] = foodEntry;
+    board[row][col] = null;
+    return true;
+  }
+
+  if (nextEntry.type === "food" && pushSettledFood(nextCol, nextRow, side)) {
+    board[nextRow][nextCol] = foodEntry;
+    board[row][col] = null;
+    return true;
+  }
+
+  if (nextEntry.type === "piece") {
+    const route = traceFoodPathFromPiece(
+      getPieceFromBoardEntry(nextCol, nextRow, nextEntry),
+      oppositeSide(side)
+    );
+
+    return applyRouteToSettledFood(foodEntry, col, row, route);
+  }
+
+  return false;
+}
+
+function shoveFoodSideways(col, row, side) {
+  const result = shiftFoodChain(col, row, side);
+  if (!result.ok) {
+    return { ok: false, absorbed: false };
+  }
+
+  if (!result.absorbed && result.col !== undefined && result.row !== undefined) {
+    const shiftedFood = board[result.row][result.col];
+    reviveSettledFood(shiftedFood, result.col, result.row);
+  }
+
+  syncHud();
+  return result;
+}
+
+function shiftFoodChain(col, row, side) {
+  const foodEntry = board[row][col];
+  if (!foodEntry || foodEntry.type !== "food") {
+    return { ok: false };
+  }
+
+  const delta = directionToDelta(side);
+  const nextCol = col + delta.x;
+  const nextRow = row + delta.y;
+
+  if (nextRow >= ROWS) {
+    if (side === "down" && EXIT_COLUMNS.includes(nextCol)) {
+      board[row][col] = null;
+      awardFoodScore(nextCol, ROWS - 1);
+      return { ok: true, absorbed: true };
+    }
+    return { ok: false };
+  }
+
+  if (!isInside(nextCol, nextRow)) {
+    return { ok: false };
+  }
+
+  const nextEntry = board[nextRow][nextCol];
+  if (!nextEntry) {
+    board[nextRow][nextCol] = foodEntry;
+    board[row][col] = null;
+    return { ok: true, col: nextCol, row: nextRow, absorbed: false };
+  }
+
+  if (nextEntry.type === "food") {
+    const chainResult = shiftFoodChain(nextCol, nextRow, side);
+    if (!chainResult.ok) {
+      return { ok: false };
+    }
+
+    board[nextRow][nextCol] = foodEntry;
+    board[row][col] = null;
+    return { ok: true, col: nextCol, row: nextRow, absorbed: false };
+  }
+
+  if (nextEntry.type === "piece") {
+    const route = traceFoodPathFromPiece(
+      getPieceFromBoardEntry(nextCol, nextRow, nextEntry),
+      oppositeSide(side)
+    );
+
+    if (route.kind === "blocked") {
+      return { ok: false };
+    }
+
+    board[row][col] = null;
+    awardFoodScore(col, row);
+    return { ok: true, absorbed: true };
+  }
+
+  return { ok: false };
+}
+
+function reviveSettledFood(foodEntry, col, row) {
+  if (!foodEntry || foodEntry.type !== "food") {
+    return;
+  }
+
+  if (isInside(col, row)) {
+    board[row][col] = null;
+  }
+
+  state.activeFood = {
+    key: foodEntry.key,
+    col,
+    row,
+  };
+  syncHud();
+}
+
+function traceFoodPathFromPiece(startPiece, entrySide) {
+  let piece = startPiece;
+  let side = entrySide;
+  const visited = new Set();
+
+  while (true) {
+    const visitKey = `${piece.col}:${piece.row}:${side}`;
+    if (visited.has(visitKey)) {
+      return { kind: "blocked" };
+    }
+    visited.add(visitKey);
+
+    const layout = getShapeLayout(piece.kind, Math.round(piece.rotation / 90));
+    if (layout) {
+      const anchorCol = piece.anchorCol ?? piece.col;
+      const anchorRow = piece.anchorRow ?? piece.row;
+      const localX = piece.col - anchorCol;
+      const localY = piece.row - anchorRow;
+      const entryPort = layout.ports.find(
+        (port) => port.x === localX && port.y === localY && port.side === side
+      );
+
+      if (!entryPort) {
+        return { kind: "blocked" };
+      }
+
+      const exitPort = layout.ports.find((port) => port !== entryPort);
+      const exitDelta = directionToDelta(exitPort.side);
+      const nextCol = anchorCol + exitPort.x + exitDelta.x;
+      const nextRow = anchorRow + exitPort.y + exitDelta.y;
+      const exitSide = exitPort.side;
+
+      if (nextRow >= ROWS) {
+        if (exitSide === "down" && EXIT_COLUMNS.includes(nextCol)) {
+          return { kind: "score", col: nextCol };
+        }
+        return { kind: "blocked" };
+      }
+
+      if (!isInside(nextCol, nextRow)) {
+        return { kind: "blocked" };
+      }
+
+      const nextEntry = board[nextRow][nextCol];
+      if (!nextEntry) {
+        return { kind: "place", col: nextCol, row: nextRow };
+      }
+
+      if (nextEntry.type === "food") {
+        return { kind: "chain", col: nextCol, row: nextRow, side: exitSide };
+      }
+
+      if (nextEntry.type !== "piece") {
+        return { kind: "blocked" };
+      }
+
+      piece = getPieceFromBoardEntry(nextCol, nextRow, nextEntry);
+      side = oppositeSide(exitSide);
+      continue;
+    }
+
+    return { kind: "blocked" };
+  }
+}
+
+function findConnectedPathFromEntry(entry) {
+  const startCol = entry.col;
+  const startRow = entry.row;
+  const entrySide = entry.side === "up" ? "up" : entry.side;
+  const startEntry = board[startRow][startCol];
+  if (!startEntry || startEntry.type !== "piece") {
+    return null;
+  }
+
+  let piece = getPieceFromBoardEntry(startCol, startRow, startEntry);
+  let side = entrySide;
+  const visited = new Set();
+  const highlighted = [];
+  const highlightedKeys = new Set();
+
+  while (true) {
+    const visitKey = `${piece.col}:${piece.row}:${side}`;
+    if (visited.has(visitKey)) {
+      return null;
+    }
+    visited.add(visitKey);
+
+    const layout = getShapeLayout(piece.kind, Math.round(piece.rotation / 90));
+    if (!layout) {
+      return null;
+    }
+
+    const anchorCol = piece.anchorCol ?? piece.col;
+    const anchorRow = piece.anchorRow ?? piece.row;
+    for (const cell of layout.cells) {
+      const absCol = anchorCol + cell.x;
+      const absRow = anchorRow + cell.y;
+      const key = `${absCol}:${absRow}`;
+      if (!highlightedKeys.has(key)) {
+        highlightedKeys.add(key);
+        highlighted.push({ col: absCol, row: absRow });
+      }
+    }
+
+    const localX = piece.col - anchorCol;
+    const localY = piece.row - anchorRow;
+    const entryPort = layout.ports.find(
+      (port) => port.x === localX && port.y === localY && port.side === side
+    );
+
+    if (!entryPort) {
+      return null;
+    }
+
+    const exitPort = layout.ports.find((port) => port !== entryPort);
+    const exitDelta = directionToDelta(exitPort.side);
+    const nextCol = anchorCol + exitPort.x + exitDelta.x;
+    const nextRow = anchorRow + exitPort.y + exitDelta.y;
+    const exitSide = exitPort.side;
+
+    if (nextRow >= ROWS) {
+      if (exitSide === "down" && EXIT_COLUMNS.includes(nextCol)) {
+        return highlighted;
+      }
+      return null;
+    }
+
+    if (!isInside(nextCol, nextRow)) {
+      return null;
+    }
+
+    const nextEntry = board[nextRow][nextCol];
+    if (!nextEntry || nextEntry.type !== "piece") {
+      return null;
+    }
+
+    piece = getPieceFromBoardEntry(nextCol, nextRow, nextEntry);
+    side = oppositeSide(exitSide);
+  }
+}
+
+function checkLevelCompletion() {
+  const combined = [];
+  const seen = new Set();
+
+  for (const entry of state.entries) {
+    const path = findConnectedPathFromEntry(entry);
+    if (!path) {
+      return false;
+    }
+
+    for (const cell of path) {
+      const key = `${cell.col}:${cell.row}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        combined.push(cell);
+      }
+    }
+  }
+
+  if (combined.length === 0) {
+    return false;
+  }
+
+  state.levelComplete = true;
+  state.pathHighlight = combined;
+  state.pathBlinkMs = 0;
+  state.activePiece = null;
+  state.activeFood = null;
+  const entryCount = state.entries.length;
+  const body =
+    entryCount === 1
+      ? "La tripa quedo conectada. Continua para pasar al siguiente nivel."
+      : "Las tripas quedaron conectadas. Continua para pasar al siguiente nivel.";
+  showModal(
+    "level-complete",
+    `Nivel ${state.level} Terminado`,
+    body,
+    "Siguiente Nivel",
+    "Reiniciar"
+  );
+  return true;
+}
+
+function triggerFailure(reason) {
+  state.failed = true;
+  state.activePiece = null;
+  state.activeFood = null;
+  state.pathHighlight = [];
+  state.pathBlinkMs = 0;
+  if (state.currentMusicKey && sounds[state.currentMusicKey]) {
+    sounds[state.currentMusicKey].currentTime = 0;
+  }
+  showModal(
+    "failed",
+    `Nivel ${state.level} Fallado`,
+    reason,
+    "Reintentar",
+    "Reiniciar"
+  );
+}
+
+function isBlocked(col, row, options = {}) {
+  if (!isInside(col, row)) {
+    return true;
+  }
+
+  if (
+    !options.ignoreActiveFood &&
+    state.activeFood &&
+    state.activeFood.col === col &&
+    state.activeFood.row === row
+  ) {
+    return true;
+  }
+
+  if (
+    !options.ignoreActivePiece &&
+    state.activePiece &&
+    state.activePiece.col === col &&
+    state.activePiece.row === row
+  ) {
+    return true;
+  }
+
+  return board[row][col] !== null;
+}
+
+function isInside(col, row) {
+  return col >= 0 && col < COLS && row >= 0 && row < ROWS;
+}
+
+function getCurrentFallInterval() {
+  if (state.activeFood) {
+    return FOOD_FALL_INTERVAL;
+  }
+
+  if (state.activePiece?.actorType === "bone") {
+    return FOOD_FALL_INTERVAL;
+  }
+
+  if (state.softDrop && state.activePiece) {
+    return SOFT_DROP_INTERVAL;
+  }
+
+  return FALL_INTERVAL;
+}
+
+function syncHud() {
+  scoreValue.textContent = String(state.score).padStart(4, "0");
+  if (pauseLevel) {
+    pauseLevel.textContent = `NIVEL ${state.level}`;
+  }
+  drawNextPiecePreview();
+}
+
+function formatElapsedTime(elapsedMs) {
+  const totalSeconds = Math.floor(elapsedMs / 1000);
+  const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+  return `${minutes}:${seconds}`;
+}
+
+function drawNextPiecePreview() {
+  drawEntityPreview(nextPieceCtx, nextPieceCanvas, state.nextEntity);
+  drawEntityPreview(
+    savedPieceCtx,
+    savedPieceCanvas,
+    state.savedPiece ? { type: "piece", template: state.savedPiece } : null
+  );
+}
+
+function drawEntityPreview(targetCtx, targetCanvas, entity) {
+  targetCtx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
+
+  if (!entity) {
+    return;
+  }
+
+  if (entity.type === "food") {
+    const image = images[entity.key];
+    if (!image) {
+      return;
+    }
+
+    const scale = Math.min(
+      (targetCanvas.width - 18) / image.width,
+      (targetCanvas.height - 18) / image.height
+    );
+    const drawWidth = image.width * scale;
+    const drawHeight = image.height * scale;
+
+    targetCtx.save();
+    targetCtx.imageSmoothingEnabled = true;
+    targetCtx.drawImage(
+      image,
+      (targetCanvas.width - drawWidth) / 2,
+      (targetCanvas.height - drawHeight) / 2,
+      drawWidth,
+      drawHeight
+    );
+    targetCtx.restore();
+    return;
+  }
+
+  if (entity.type === "bone") {
+    const image = images[entity.template.key];
+    const widthCells = entity.template.rotationIndex % 2 === 1 ? 1 : entity.template.span;
+    const heightCells = entity.template.rotationIndex % 2 === 1 ? entity.template.span : 1;
+    const scale = Math.min(
+      (targetCanvas.width - 18) / (widthCells * CELL),
+      (targetCanvas.height - 18) / (heightCells * CELL)
+    );
+    const drawWidth = widthCells * CELL * scale;
+    const drawHeight = heightCells * CELL * scale;
+    targetCtx.save();
+    targetCtx.translate(
+      (targetCanvas.width - drawWidth) / 2 + drawWidth / 2,
+      (targetCanvas.height - drawHeight) / 2 + drawHeight / 2
+    );
+    targetCtx.rotate(((entity.template.rotationIndex % 2) * 90 * Math.PI) / 180);
+    targetCtx.drawImage(image, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight);
+    targetCtx.restore();
+    return;
+  }
+
+  const layout = getShapeLayout(entity.template.kind, entity.template.rotationIndex);
+  if (!layout) {
+    return;
+  }
+
+  const scale = Math.min(
+    (targetCanvas.width - 18) / (layout.width * CELL),
+    (targetCanvas.height - 18) / (layout.height * CELL)
+  );
+  const offsetX = (targetCanvas.width - layout.width * CELL * scale) / 2;
+  const offsetY = (targetCanvas.height - layout.height * CELL * scale) / 2;
+  drawPieceComposite(targetCtx, layout, offsetX, offsetY, scale, 0);
+}
+
+function clonePieceTemplateByKind(kind, rotationIndex = 0) {
+  const template = pieceTemplates.find((candidate) => candidate.kind === kind);
+  if (!template) {
+    return null;
+  }
+
+  return {
+    ...template,
+    rotationIndex,
+  };
+}
+
+function saveCurrentPiece() {
+  if (!state.activePiece || state.activeFood || state.paused || state.levelComplete || state.failed) {
+    return;
+  }
+
+  if (!state.canSavePiece || state.activePiece.actorType === "bone") {
+    return;
+  }
+
+  const currentTemplate = clonePieceTemplateByKind(state.activePiece.kind, 0);
+  if (!currentTemplate) {
+    return;
+  }
+
+  state.canSavePiece = false;
+
+  if (!state.savedPiece) {
+    state.savedPiece = currentTemplate;
+    state.activePiece = null;
+    spawnNextEntity();
+    syncHud();
+    return;
+  }
+
+  const swapTemplate = state.savedPiece;
+  state.savedPiece = currentTemplate;
+  state.activePiece = {
+    ...swapTemplate,
+    col: PIECE_SPAWN_COL,
+    row: 0,
+    rotationIndex: swapTemplate.rotationIndex ?? 0,
+  };
+
+  if (!canPlacePiece(state.activePiece, state.activePiece.col, state.activePiece.row, state.activePiece.rotationIndex)) {
+    state.activePiece = null;
+    triggerFailure("No hay espacio para colocar mas piezas.");
+    return;
+  }
+
+  syncHud();
+}
+
+function syncPauseButton() {
+  pauseIcon.textContent = state.paused ? ">" : "||";
+  pauseButton.classList.toggle("is-paused", state.paused);
+}
+
+function showModal(mode, title, body, primaryLabel, secondaryLabel) {
+  state.modalMode = mode;
+  modalTitle.textContent = title;
+  modalBody.textContent = body;
+  modalPrimary.textContent = primaryLabel;
+  modalSecondary.textContent = secondaryLabel;
+  modalOverlay.classList.remove("hidden");
+}
+
+function hideModal() {
+  state.modalMode = null;
+  modalOverlay.classList.add("hidden");
+}
+
+function render() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawCabinetShadow();
+  drawBoardFrame();
+  drawGrid();
+  drawEndpoints();
+  drawPathHighlight();
+  drawStaticActors();
+  drawSettledFoods();
+  drawLockedPieces();
+  drawActiveFood();
+  drawActivePiece();
+  drawLevelIndicator();
+  drawBanner();
+  drawPausedOverlay();
+  drawEffects();
+}
+
+function drawCabinetShadow() {
+  // Reserved for future cabinet FX. The playfield should stay visually clean.
+}
+
+function drawBoardFrame() {
+  roundRect(ctx, FRAME_X, FRAME_Y, FRAME_WIDTH, FRAME_HEIGHT, 22);
+  ctx.fillStyle = "#3a151c";
+  ctx.fill();
+
+  drawButtBase();
+  drawOrganicFrame();
+
+  roundRect(ctx, FRAME_X, FRAME_Y, FRAME_WIDTH, FRAME_HEIGHT, 22);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+  ctx.stroke();
+
+  roundRect(ctx, BOARD_X + 6, BOARD_Y + 6, COLS * CELL - 12, ROWS * CELL - 12, 16);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
+  ctx.stroke();
+}
+
+function drawOrganicFrame() {
+  const frameImage = getAnimatedSprite("marco");
+  if (!frameImage) {
+    return;
+  }
+
+  const frameOffset = 27;
+  const leftX = FRAME_X - frameOffset;
+  const rightX = FRAME_X + FRAME_WIDTH - ORGANIC_FRAME_THICKNESS + frameOffset;
+  const topY = FRAME_Y - frameOffset;
+  const bottomY = FRAME_Y + FRAME_HEIGHT - ORGANIC_FRAME_THICKNESS + frameOffset;
+  const verticalLength = FRAME_HEIGHT + 40;
+  const horizontalLength = FRAME_WIDTH;
+
+  ctx.save();
+  roundRect(ctx, FRAME_X, FRAME_Y, FRAME_WIDTH, FRAME_HEIGHT, 22);
+  ctx.clip();
+
+  drawRepeatedFrameStrip(frameImage, leftX, topY, verticalLength, "vertical");
+  drawRepeatedFrameStrip(frameImage, rightX, topY, verticalLength, "vertical");
+  drawRepeatedFrameStrip(frameImage, leftX, topY, horizontalLength, "horizontal");
+  drawRepeatedFrameStrip(frameImage, leftX, bottomY, horizontalLength, "horizontal");
+  ctx.restore();
+}
+
+function drawRepeatedFrameStrip(image, x, y, length, orientation) {
+  const scale = 1.5;
+  const baseThickness = ORGANIC_FRAME_THICKNESS;
+  const baseSegment = CELL;
+  const thickness = baseThickness * scale;
+  const segment = baseSegment * scale;
+  const step = baseSegment - 4;
+  const thicknessOffset = (thickness - baseThickness) / 2;
+  const segmentOffset = (segment - baseSegment) / 2;
+
+  if (orientation === "vertical") {
+    for (let offset = 0; offset < length; offset += step) {
+      const drawHeight = Math.min(segment, length - offset);
+      ctx.drawImage(
+        image,
+        x - thicknessOffset,
+        y + offset - segmentOffset,
+        thickness,
+        drawHeight
+      );
+    }
+    return;
+  }
+
+  for (let offset = 0; offset < length; offset += step) {
+    const drawWidth = Math.min(segment, length - offset);
+    ctx.save();
+    ctx.translate(
+      x + offset + baseSegment / 2,
+      y + baseThickness / 2
+    );
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(
+      image,
+      -thickness / 2,
+      -drawWidth / 2 - segmentOffset,
+      thickness,
+      drawWidth
+    );
+    ctx.restore();
+  }
+}
+
+function drawGrid() {
+  ctx.save();
+  ctx.translate(BOARD_X, BOARD_Y);
+  ctx.fillStyle = "#3a151c";
+  ctx.fillRect(0, 0, COLS * CELL, ROWS * CELL);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.13)";
+  ctx.lineWidth = 1;
+
+  for (let col = 0; col <= COLS; col += 1) {
+    const x = col * CELL;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, ROWS * CELL);
+    ctx.stroke();
+  }
+
+  for (let row = 0; row <= ROWS; row += 1) {
+    const y = row * CELL;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(COLS * CELL, y);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawEndpoints() {
+  const startTube = getAnimatedSprite("inicio");
+  if (startTube) {
+    for (const entry of state.entries) {
+      drawEntryTube(startTube, entry);
+    }
+  }
+
+  drawButtLabel();
+}
+
+function drawEntryTube(image, entry) {
+  const size = CELL;
+  const centerX =
+    entry.side === "left"
+      ? BOARD_X - size / 2
+      : entry.side === "right"
+        ? BOARD_X + COLS * CELL + size / 2
+        : BOARD_X + entry.col * CELL + size / 2;
+  const centerY =
+    entry.side === "up"
+      ? BOARD_Y - size / 2
+      : BOARD_Y + entry.row * CELL + size / 2;
+  const rotation =
+    entry.side === "left" ? -90 : entry.side === "right" ? 90 : 0;
+
+  ctx.save();
+  ctx.translate(centerX, centerY);
+  ctx.rotate((rotation * Math.PI) / 180);
+  ctx.drawImage(image, -size / 2, -size / 2, size, size);
+  ctx.restore();
+}
+
+function drawButtBase() {
+  const buttCenterX = BOARD_X + (EXIT_COLUMNS[0] + 1.5) * CELL;
+  const buttCenterY = BOARD_Y + ROWS * CELL + 14;
+  ctx.fillStyle = "#280b12";
+  ctx.beginPath();
+  ctx.ellipse(buttCenterX, buttCenterY, CELL * 1.5, 16, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawButtLabel() {
+  const buttCenterX = BOARD_X + (EXIT_COLUMNS[0] + 1.5) * CELL;
+  const buttCenterY = BOARD_Y + ROWS * CELL + 14;
+  ctx.fillStyle = "rgba(240, 240, 248, 0.96)";
+  ctx.font = 'bold 15px "Trebuchet MS", Arial, sans-serif';
+  ctx.textAlign = "center";
+  ctx.fillText("Trasero", buttCenterX, buttCenterY + 5);
+}
+
+function drawPathHighlight() {
+  if (!state.levelComplete || state.pathHighlight.length === 0) {
+    return;
+  }
+
+  const alpha = 0.18 + 0.24 * (0.5 + 0.5 * Math.sin(state.pathBlinkMs / 130));
+  ctx.save();
+  ctx.translate(BOARD_X, BOARD_Y);
+  ctx.fillStyle = `rgba(255, 110, 238, ${alpha})`;
+  for (const cell of state.pathHighlight) {
+    ctx.fillRect(cell.col * CELL, cell.row * CELL, CELL, CELL);
+  }
+  ctx.restore();
+}
+
+function drawStaticActors() {
+  for (const actor of state.bones) {
+    const widthCells = actor.rotation % 180 === 0 ? actor.span : 1;
+    const heightCells = actor.rotation % 180 === 0 ? 1 : actor.span;
+    drawSprite(images[actor.key], actor.col, actor.row, actor.rotation, widthCells, heightCells, 0, true);
+  }
+}
+
+function drawLockedPieces() {
+  for (let row = 0; row < ROWS; row += 1) {
+    for (let col = 0; col < COLS; col += 1) {
+      const entry = board[row][col];
+      if (entry && entry.type === "piece") {
+        const imageKey = entry.kind === "tuboUnit" ? "tubo" : "codo";
+        drawSprite(getAnimatedSprite(imageKey), col, row, entry.rotation, 1, 1, 0, false);
+      }
+    }
+  }
+}
+
+function drawSettledFoods() {
+  for (let row = 0; row < ROWS; row += 1) {
+    for (let col = 0; col < COLS; col += 1) {
+      const entry = board[row][col];
+      if (entry && entry.type === "food") {
+        drawSprite(images[entry.key], col, row, 0, 1, 1);
+      }
+    }
+  }
+}
+
+function drawActivePiece() {
+  if (!state.activePiece) {
+    return;
+  }
+
+  if (state.activePiece.actorType === "bone") {
+    const widthCells = state.activePiece.rotationIndex % 2 === 1 ? 1 : state.activePiece.span;
+    const heightCells = state.activePiece.rotationIndex % 2 === 1 ? state.activePiece.span : 1;
+    drawSprite(
+      images[state.activePiece.key],
+      state.activePiece.col,
+      state.activePiece.row,
+      (state.activePiece.rotationIndex % 2) * 90,
+      widthCells,
+      heightCells,
+      0.18,
+      true
+    );
+    return;
+  }
+
+  const layout = getShapeLayout(state.activePiece.kind, state.activePiece.rotationIndex);
+  drawPieceComposite(ctx, layout, BOARD_X + state.activePiece.col * CELL, BOARD_Y + state.activePiece.row * CELL, 1, 0.18);
+}
+
+function drawActiveFood() {
+  if (!state.activeFood) {
+    return;
+  }
+
+  drawSprite(images[state.activeFood.key], state.activeFood.col, state.activeFood.row, 0, 1, 1);
+}
+
+function drawLevelIndicator() {}
+
+function drawBanner() {
+  if (!state.bannerText || state.bannerMs <= 0) {
+    return;
+  }
+
+  const alpha = Math.min(1, state.bannerMs / 350);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  roundRect(ctx, BOARD_X + 36, BOARD_Y + 238, COLS * CELL - 72, 72, 20);
+  ctx.fillStyle = "rgba(8, 10, 16, 0.72)";
+  ctx.fill();
+  ctx.fillStyle = "#ffd85f";
+  ctx.font = 'bold 22px "Trebuchet MS", Arial, sans-serif';
+  ctx.textAlign = "center";
+  ctx.fillText(state.bannerText, canvas.width / 2, BOARD_Y + 283);
+  ctx.restore();
+}
+
+function drawEffects() {
+  if (state.effects.length === 0) {
+    return;
+  }
+
+  for (const effect of state.effects) {
+    const alpha = 1 - effect.life / effect.maxLife;
+    if (effect.type === "text") {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "#ffd85f";
+      ctx.font = 'bold 24px "Trebuchet MS", Arial, sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillText(effect.text, effect.x, effect.y);
+      ctx.restore();
+      continue;
+    }
+
+    if (effect.type === "rowflash") {
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.55;
+      ctx.fillStyle = "#f4fbff";
+      ctx.fillRect(effect.x, effect.y, CELL, CELL);
+      ctx.restore();
+      continue;
+    }
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = effect.color;
+    ctx.beginPath();
+    ctx.arc(effect.x, effect.y, effect.radius * alpha, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawPausedOverlay() {
+  if (!state.paused || state.modalMode !== "paused") {
+    return;
+  }
+
+  ctx.fillStyle = "rgba(7, 8, 12, 0.45)";
+  ctx.fillRect(BOARD_X, BOARD_Y, COLS * CELL, ROWS * CELL);
+}
+
+function drawSprite(image, col, row, rotation, widthCells, heightCells, highlight = 0, preserveAspectOnRotation = false) {
+  const spriteImage = image ?? null;
+  if (!spriteImage) {
+    return;
+  }
+
+  const x = BOARD_X + col * CELL;
+  const y = BOARD_Y + row * CELL;
+  const width = widthCells * CELL;
+  const height = heightCells * CELL;
+  const swapDimensions = preserveAspectOnRotation && rotation % 180 !== 0;
+  const drawWidth = swapDimensions ? height : width;
+  const drawHeight = swapDimensions ? width : height;
+
+  if (highlight) {
+    ctx.save();
+    ctx.fillStyle = `rgba(68, 255, 122, ${highlight})`;
+    ctx.fillRect(x, y, width, height);
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.translate(x + width / 2, y + height / 2);
+  ctx.rotate((rotation * Math.PI) / 180);
+
+  ctx.drawImage(spriteImage, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight);
+  ctx.restore();
+}
+
+function drawPieceComposite(targetCtx, layout, originX, originY, scale = 1, highlight = 0) {
+  if (!layout) {
+    return;
+  }
+
+  if (highlight) {
+    targetCtx.save();
+    targetCtx.fillStyle = `rgba(68, 255, 122, ${highlight})`;
+    targetCtx.fillRect(originX, originY, layout.width * CELL * scale, layout.height * CELL * scale);
+    targetCtx.restore();
+  }
+
+  for (const tile of layout.tiles ?? []) {
+    const image = getAnimatedSprite(tile.sprite);
+    if (!image) {
+      continue;
+    }
+
+    const tileX = originX + tile.x * CELL * scale;
+    const tileY = originY + tile.y * CELL * scale;
+    const drawSize = CELL * scale + (scale >= 1 ? 1 : 0.45);
+    targetCtx.save();
+    targetCtx.imageSmoothingEnabled = true;
+    targetCtx.translate(tileX + (CELL * scale) / 2, tileY + (CELL * scale) / 2);
+    targetCtx.rotate((tile.rotation * Math.PI) / 180);
+    targetCtx.drawImage(image, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+    targetCtx.restore();
+  }
+}
+
+function getAnimatedSprite(key) {
+  const frames = animatedImages[key];
+  if (!frames || frames.length === 0) {
+    return images[key];
+  }
+
+  const frameDuration = key === "marco" ? ANIMATION_FRAME_MS * 2 : ANIMATION_FRAME_MS;
+  const frameIndex = Math.floor(performance.now() / frameDuration) % frames.length;
+  return frames[frameIndex] ?? images[key];
+}
+
+function directionToDelta(side) {
+  if (side === "up") {
+    return { x: 0, y: -1 };
+  }
+  if (side === "down") {
+    return { x: 0, y: 1 };
+  }
+  if (side === "left") {
+    return { x: -1, y: 0 };
+  }
+  return { x: 1, y: 0 };
+}
+
+function oppositeSide(side) {
+  if (side === "up") {
+    return "down";
+  }
+  if (side === "down") {
+    return "up";
+  }
+  if (side === "left") {
+    return "right";
+  }
+  return "left";
+}
+
+function randomFoodKey() {
+  const keys = ["comida1", "comida2", "comida3"];
+  return keys[Math.floor(Math.random() * keys.length)];
+}
+
+function randomEntryColumn() {
+  return ENTRY_COLUMNS[Math.floor(Math.random() * ENTRY_COLUMNS.length)];
+}
+
+function keepsOneHorizontalEdgeFree(spawnCol) {
+  const leftOccupied = board[0][0] !== null || spawnCol === 0;
+  const rightOccupied = board[0][COLS - 1] !== null || spawnCol === COLS - 1;
+  return !(leftOccupied && rightOccupied);
+}
+
+function roundRect(context, x, y, width, height, radius) {
+  context.beginPath();
+  context.moveTo(x + radius, y);
+  context.arcTo(x + width, y, x + width, y + height, radius);
+  context.arcTo(x + width, y + height, x, y + height, radius);
+  context.arcTo(x, y + height, x, y, radius);
+  context.arcTo(x, y, x + width, y, radius);
+  context.closePath();
+}
+
+function pressAndHold(button, action) {
+  let holdTimer = null;
+
+  const start = (event) => {
+    event.preventDefault();
+    action();
+    holdTimer = window.setInterval(action, 120);
+  };
+
+  const stop = () => {
+    if (holdTimer) {
+      clearInterval(holdTimer);
+      holdTimer = null;
+    }
+  };
+
+  button.addEventListener("pointerdown", start);
+  button.addEventListener("pointerup", stop);
+  button.addEventListener("pointerleave", stop);
+  button.addEventListener("pointercancel", stop);
+}
+
+function holdSoftDrop(button) {
+  const start = (event) => {
+    event.preventDefault();
+    state.softDrop = true;
+    if (state.activePiece && !state.paused) {
+      dropPiece();
+    }
+  };
+
+  const stop = () => {
+    state.softDrop = false;
+  };
+
+  button.addEventListener("pointerdown", start);
+  button.addEventListener("pointerup", stop);
+  button.addEventListener("pointerleave", stop);
+  button.addEventListener("pointercancel", stop);
+}
+
+function togglePause() {
+  if (state.levelComplete) {
+    return;
+  }
+
+  state.paused = !state.paused;
+  state.softDrop = false;
+  state.lastDropAt = 0;
+  if (state.paused) {
+    showModal("paused", "Pausa", "", "Continuar", "Reiniciar");
+  } else {
+    hideModal();
+  }
+  syncPauseButton();
+  syncHud();
+}
+
+function handleModalPrimary() {
+  if (state.modalMode === "paused") {
+    state.paused = false;
+    state.lastDropAt = 0;
+    hideModal();
+    syncPauseButton();
+    return;
+  }
+
+  if (state.modalMode === "level-complete") {
+    loadLevel(state.level + 1);
+    return;
+  }
+
+  if (state.modalMode === "failed") {
+    loadLevel(state.level, { resetClock: true });
+  }
+}
+
+function handleModalSecondary() {
+  loadLevel(state.level, { resetClock: true });
+}
+
+pressAndHold(moveLeftButton, () => movePiece(-1));
+pressAndHold(moveRightButton, () => movePiece(1));
+holdSoftDrop(moveDownButton);
+rotateButton.addEventListener("click", rotatePiece);
+savePieceButton.addEventListener("click", saveCurrentPiece);
+pauseButton.addEventListener("click", togglePause);
+modalPrimary.addEventListener("click", handleModalPrimary);
+modalSecondary.addEventListener("click", handleModalSecondary);
+window.addEventListener("pointerdown", () => ensureMusicPlaying(), { passive: true });
+
+window.addEventListener("keydown", (event) => {
+  ensureMusicPlaying();
+  if (event.code === "ArrowLeft") {
+    event.preventDefault();
+    movePiece(-1);
+  } else if (event.code === "ArrowRight") {
+    event.preventDefault();
+    movePiece(1);
+  } else if (event.code === "ArrowDown") {
+    event.preventDefault();
+    state.softDrop = true;
+  } else if (event.code === "ControlLeft" || event.code === "ControlRight") {
+    event.preventDefault();
+    saveCurrentPiece();
+  } else if (event.code === "Space") {
+    event.preventDefault();
+    rotatePiece();
+  }
+});
+
+window.addEventListener("keyup", (event) => {
+  if (event.code === "ArrowDown") {
+    state.softDrop = false;
+  }
+});

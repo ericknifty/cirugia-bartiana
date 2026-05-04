@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cirugia Bartiana Prototype</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <section class="cabinet">
+      <header class="top-bar">
+        <button class="pause-button" id="pauseButton" type="button" aria-label="Pausar prototipo">
+          <span class="pause-level" id="pauseLevel">NIVEL 1</span>
+          <span id="pauseIcon">||</span>
+        </button>
+        <div class="next-piece-top">
+          <span class="status-label">Guardar</span>
+          <canvas id="savedPieceCanvas" width="132" height="84" aria-label="Pieza guardada"></canvas>
+        </div>
+        <div class="next-piece-top">
+          <span class="status-label">Siguiente</span>
+          <canvas id="nextPieceCanvas" width="132" height="84" aria-label="Vista previa de la siguiente pieza"></canvas>
+        </div>
+        <div class="score-panel timer-panel" aria-live="polite">
+          <span class="score-label">Tiempo</span>
+          <strong id="timerValue">00:00</strong>
+        </div>
+        <div class="score-panel" aria-live="polite">
+          <span class="score-label">Puntaje</span>
+          <strong id="scoreValue">0000</strong>
+        </div>
+      </header>
+
+      <section class="playfield-wrap" aria-label="Prototipo jugable">
+        <canvas
+          id="gameCanvas"
+          width="776"
+          height="1184"
+          aria-label="Tablero de Cirugia Bartiana"
+        ></canvas>
+      </section>
+
+      <section class="controls" aria-label="Controles tactiles">
+        <button class="control-button" id="moveLeft" type="button" aria-label="Mover a la izquierda">
+          <span class="button-key">IZQ</span>
+          <span class="button-symbol">&larr;</span>
+        </button>
+        <button class="control-button rotate" id="rotatePiece" type="button" aria-label="Rotar pieza">
+          <span class="button-key">ESPACIO</span>
+          <span class="button-symbol">&#8635;</span>
+        </button>
+        <button class="control-button save" id="savePiece" type="button" aria-label="Guardar pieza">
+          <span class="button-key">CTRL</span>
+          <span class="button-symbol text">GUARDAR</span>
+        </button>
+        <button class="control-button down" id="moveDown" type="button" aria-label="Acelerar caida">
+          <span class="button-key">BAJAR</span>
+          <span class="button-symbol">&darr;</span>
+        </button>
+        <button class="control-button" id="moveRight" type="button" aria-label="Mover a la derecha">
+          <span class="button-key">DER</span>
+          <span class="button-symbol">&rarr;</span>
+        </button>
+      </section>
+
+      <div class="modal-overlay hidden" id="modalOverlay" aria-live="polite">
+        <div class="modal-card">
+          <h2 class="modal-title" id="modalTitle">Pausa</h2>
+          <p class="modal-body" id="modalBody"></p>
+          <div class="modal-actions">
+            <button class="modal-button primary" id="modalPrimary" type="button">Continuar</button>
+            <button class="modal-button secondary" id="modalSecondary" type="button">Reiniciar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>
