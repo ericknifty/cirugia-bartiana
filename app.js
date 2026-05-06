@@ -1917,6 +1917,12 @@ function shoveFoodSideways(col, row, side) {
     return { ok: false, absorbed: false };
   }
 
+  const activeTarget =
+    !result.absorbed && result.col !== undefined && result.row !== undefined
+      ? { col: result.col, row: result.row }
+      : null;
+  settleLooseFoods(activeTarget);
+
   if (!result.absorbed && result.col !== undefined && result.row !== undefined) {
     const shiftedFood = board[result.row][result.col];
     reviveSettledFood(shiftedFood, result.col, result.row);
@@ -1924,6 +1930,39 @@ function shoveFoodSideways(col, row, side) {
 
   syncHud();
   return result;
+}
+
+function settleLooseFoods(excludedCell = null) {
+  for (let row = ROWS - 2; row >= 0; row -= 1) {
+    for (let col = 0; col < COLS; col += 1) {
+      const entry = board[row][col];
+      if (!entry || entry.type !== "food") {
+        continue;
+      }
+
+      let targetRow = row;
+      while (
+        targetRow + 1 < ROWS &&
+        board[targetRow + 1][col] === null &&
+        !(excludedCell && excludedCell.col === col && excludedCell.row === targetRow + 1)
+      ) {
+        targetRow += 1;
+      }
+
+      if (targetRow === row) {
+        continue;
+      }
+
+      board[row][col] = null;
+
+      if (targetRow === ROWS - 1 && EXIT_COLUMNS.includes(col)) {
+        awardFoodScore(col, targetRow);
+        continue;
+      }
+
+      board[targetRow][col] = entry;
+    }
+  }
 }
 
 function shiftFoodChain(col, row, side) {
