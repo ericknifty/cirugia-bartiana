@@ -16,6 +16,9 @@ const EXIT_COLUMNS = [3, 4, 5];
 const SPAWN_COLUMNS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 const PIECE_SPAWN_COL = 4;
 const BONE_SPAWN_WEIGHT = 12;
+const FOOD_BURST_TRIGGER = 6;
+const FOOD_BURST_MIN = 3;
+const FOOD_BURST_MAX = 4;
 const BONE_SAFE_ZONE = {
   colStart: Math.floor(COLS / 2) - 1,
   colEnd: Math.floor(COLS / 2) + 1,
@@ -235,6 +238,7 @@ const state = {
   score: 0,
   lastDropAt: 0,
   piecesSinceFood: 0,
+  foodBurstRemaining: 0,
   softDrop: false,
   paused: false,
   nextPieceId: 1,
@@ -585,6 +589,7 @@ function loadLevel(level, options = {}) {
   }
   state.lastDropAt = 0;
   state.piecesSinceFood = 0;
+  state.foodBurstRemaining = 0;
   state.softDrop = false;
   state.paused = false;
   state.levelComplete = false;
@@ -750,13 +755,18 @@ function generateLevelEntries(level) {
     }
   }
 
+  while (candidates.length > 0 && entries.length < targetCount) {
+    const index = Math.floor(Math.random() * candidates.length);
+    entries.push(candidates.splice(index, 1)[0]);
+  }
+
   return entries;
 }
 
 function buildEntryCandidates(band) {
   const candidates = [];
   if (band === 1) {
-    for (let row = 1; row <= 5; row += 1) {
+    for (let row = 4; row <= 8; row += 1) {
       candidates.push({ side: "left", col: 0, row });
       candidates.push({ side: "right", col: COLS - 1, row });
     }
@@ -764,22 +774,17 @@ function buildEntryCandidates(band) {
   }
 
   if (band === 2) {
-    for (let col = 1; col <= 2; col += 1) {
-      candidates.push({ side: "up", col, row: 0 });
-      candidates.push({ side: "up", col: COLS - 1 - col, row: 0 });
-    }
-    for (let row = 1; row <= 3; row += 1) {
+    for (let row = 3; row <= 6; row += 1) {
       candidates.push({ side: "left", col: 0, row });
       candidates.push({ side: "right", col: COLS - 1, row });
     }
     return candidates;
   }
 
-  for (let col = 1; col <= COLS - 2; col += 1) {
-    candidates.push({ side: "up", col, row: 0 });
+  for (let row = 2; row <= 4; row += 1) {
+    candidates.push({ side: "left", col: 0, row });
+    candidates.push({ side: "right", col: COLS - 1, row });
   }
-  candidates.push({ side: "left", col: 0, row: 1 });
-  candidates.push({ side: "right", col: COLS - 1, row: 1 });
   return candidates;
 }
 
@@ -996,6 +1001,21 @@ function spawnNextEntity() {
 
   if (spawnedType) {
     state.lastSpawnType = spawnedType;
+    if (spawnedType === "piece") {
+      state.piecesSinceFood += 1;
+      if (state.foodBurstRemaining === 0 && state.piecesSinceFood >= FOOD_BURST_TRIGGER) {
+        state.foodBurstRemaining =
+          FOOD_BURST_MIN +
+          Math.floor(Math.random() * (FOOD_BURST_MAX - FOOD_BURST_MIN + 1));
+        state.piecesSinceFood = 0;
+      }
+    } else if (spawnedType === "food") {
+      if (state.foodBurstRemaining > 0) {
+        state.foodBurstRemaining -= 1;
+      } else {
+        state.piecesSinceFood = 0;
+      }
+    }
     state.nextEntity = drawRandomSpawnEntity(spawnedType);
   }
 
@@ -1139,6 +1159,13 @@ function isInEntrySupportZone(col, row) {
 }
 
 function drawRandomSpawnEntity(previousType) {
+  if (state.foodBurstRemaining > 0) {
+    return {
+      type: "food",
+      key: randomFoodKey(),
+    };
+  }
+
   const boneEntity = drawRandomBoneEntity();
   const pieceWeightTotal = pieceTemplates.reduce((sum, template) => sum + template.weight, 0);
   const totalWeight = pieceWeightTotal + FOOD_SPAWN_WEIGHT + (boneEntity ? BONE_SPAWN_WEIGHT : 0);
@@ -1279,7 +1306,7 @@ function frame(timestamp) {
   requestAnimationFrame(frame);
 }
 
-function dropPiece() {
+  function dropPiece() {
   if (!state.activePiece || state.paused || state.levelComplete) {
     return;
   }
@@ -1297,22 +1324,23 @@ function dropPiece() {
     state.activePiece.rotationIndex
   );
 
-  if (impactedFoods.length === 1) {
-    const targetFood = impactedFoods[0];
-    const resolution = tryResolveSettledFoodWithPiece(
-      targetFood.col,
-      targetFood.row,
-      "down",
-      state.activePiece.col,
+    if (impactedFoods.length > 0) {
+      const resolution = resolveImpactedFoods(
+        impactedFoods,
+        "down",
+        state.activePiece.col,
       nextRow,
       state.activePiece.rotationIndex,
-      null
-    );
-    if (resolution.ok) {
-      state.activePiece.row = nextRow;
-      return;
+        null
+      );
+      if (
+        resolution.ok &&
+        canPlacePiece(state.activePiece, state.activePiece.col, nextRow, state.activePiece.rotationIndex)
+      ) {
+        state.activePiece.row = nextRow;
+        return;
+      }
     }
-  }
 
   const completedLevel = lockPiece();
   state.activePiece = null;
@@ -1383,10 +1411,10 @@ function lockBone() {
   state.bones.push(actor);
 }
 
-function dropFood() {
-  if (!state.activeFood || state.paused || state.levelComplete) {
-    return;
-  }
+  function dropFood() {
+    if (!state.activeFood || state.paused || state.levelComplete) {
+      return;
+    }
 
   const nextRow = state.activeFood.row + 1;
   const currentCol = state.activeFood.col;
@@ -1407,24 +1435,23 @@ function dropFood() {
     return;
   }
 
-  if (nextCell.type === "piece") {
-    const route = traceFoodPathFromPiece(
-      getPieceFromBoardEntry(currentCol, nextRow, nextCell),
-      "up"
-    );
-
-    if (applyRouteToActiveFood(route)) {
-      return;
+    if (nextCell.type === "piece") {
+      const contactPiece = getPieceFromBoardEntry(currentCol, nextRow, nextCell);
+      if (canPieceAbsorbFromSide(contactPiece, "up")) {
+        awardFoodScore(state.activeFood.col, state.activeFood.row);
+        state.activeFood = null;
+        spawnNextEntityIfIdle();
+        return;
+      }
     }
-  }
 
   settleFood();
 }
 
-function settleFood() {
-  if (!state.activeFood) {
-    return;
-  }
+  function settleFood() {
+    if (!state.activeFood) {
+      return;
+    }
 
   const { col, row, key } = state.activeFood;
 
@@ -1433,35 +1460,41 @@ function settleFood() {
     return;
   }
 
-  board[row][col] = {
-    type: "food",
-    key,
-  };
+    board[row][col] = {
+      type: "food",
+      key,
+    };
 
-  state.activeFood = null;
-  clearCompletedRows();
-  spawnNextEntity();
-}
-
-function resolveFoodAtExit(col) {
-  if (EXIT_COLUMNS.includes(col)) {
-    awardFoodScore(col, ROWS - 1);
+    state.activeFood = null;
+    clearCompletedRows();
+    spawnNextEntityIfIdle();
   }
 
-  state.activeFood = null;
-  spawnNextEntity();
-}
+  function resolveFoodAtExit(col) {
+    if (EXIT_COLUMNS.includes(col)) {
+      awardFoodScore(col, ROWS - 1);
+    }
 
-function awardFoodScore(col = null, row = null) {
-  state.score += 100;
-  playSound("coin");
-  if (col !== null && row !== null) {
-    spawnScorePopup(col, row, "100");
+    state.activeFood = null;
+    spawnNextEntityIfIdle();
+  }
+
+  function awardFoodScore(col = null, row = null) {
+    state.score += 100;
+    playSound("coin");
+    if (col !== null && row !== null) {
+      spawnScorePopup(col, row, "100");
     spawnBurst(col, row, "#ffd85f", 7, 18);
   }
 }
 
-function clearCompletedRows() {
+function spawnNextEntityIfIdle() {
+  if (!state.activePiece && !state.activeFood) {
+    spawnNextEntity();
+  }
+}
+
+  function clearCompletedRows() {
   const fullRows = [];
   for (let row = 0; row < ROWS; row += 1) {
     let isFull = true;
@@ -1695,7 +1728,7 @@ function updateEffects(deltaMs) {
     .filter((effect) => effect.life < effect.maxLife);
 }
 
-function movePiece(direction) {
+  function movePiece(direction) {
   if (!state.activePiece || state.paused || state.levelComplete || state.activePiece.actorType === "bone") {
     return;
   }
@@ -1716,22 +1749,51 @@ function movePiece(direction) {
     nextRotationIndex
   );
 
-  if (impactedFoods.length === 1) {
-    const targetFood = impactedFoods[0];
-    const resolution = tryResolveSettledFoodWithPiece(
-      targetFood.col,
-      targetFood.row,
-      direction === 1 ? "left" : "right",
+    if (impactedFoods.length > 0) {
+      const resolution = resolveImpactedFoods(
+        impactedFoods,
+        direction === 1 ? "right" : "left",
       nextCol,
       nextRow,
       nextRotationIndex,
-      direction === 1 ? "right" : "left"
-    );
-    if (resolution.ok) {
-      state.activePiece.col = nextCol;
+        direction === 1 ? "right" : "left"
+      );
+      if (resolution.ok && canPlacePiece(state.activePiece, nextCol, nextRow, nextRotationIndex)) {
+        state.activePiece.col = nextCol;
+      }
     }
   }
-}
+
+    function resolveImpactedFoods(foods, entrySide, anchorCol, anchorRow, rotationIndex, shoveSide) {
+      const allowFallbackShove = foods.length === 1;
+      let fallbackResolution = null;
+
+    for (const targetFood of foods) {
+      const resolution = tryResolveSettledFoodWithPiece(
+        targetFood.col,
+        targetFood.row,
+        entrySide,
+      anchorCol,
+      anchorRow,
+        rotationIndex,
+        shoveSide
+      );
+
+      if (!resolution.ok) {
+        continue;
+      }
+
+      if (resolution.absorbed) {
+        return resolution;
+      }
+
+        if (allowFallbackShove && !fallbackResolution) {
+          fallbackResolution = resolution;
+        }
+      }
+
+    return fallbackResolution ?? { ok: false, absorbed: false };
+  }
 
 function rotatePiece() {
   if (!state.activePiece || state.paused || state.levelComplete || state.activePiece.actorType === "bone") {
@@ -1745,7 +1807,7 @@ function rotatePiece() {
   }
 }
 
-function tryResolveSettledFoodWithPiece(foodCol, foodRow, entrySide, anchorCol, anchorRow, rotationIndex, shoveSide) {
+  function tryResolveSettledFoodWithPiece(foodCol, foodRow, entrySide, anchorCol, anchorRow, rotationIndex, shoveSide) {
   const foodEntry = board[foodRow][foodCol];
   if (!foodEntry || foodEntry.type !== "food" || !state.activePiece) {
     return { ok: false, absorbed: false };
@@ -1766,44 +1828,39 @@ function tryResolveSettledFoodWithPiece(foodCol, foodRow, entrySide, anchorCol, 
     return { ok: false, absorbed: false };
   }
 
-  const contactPiece = {
-    kind: impactedTile.sprite === "tubo" ? "tuboUnit" : "codo",
-    rotation: impactedTile.rotation,
-    col: foodCol,
-    row: foodRow,
-    anchorCol: foodCol,
-    anchorRow: foodRow,
-  };
-  const route = traceFoodPathFromPiece(contactPiece, entrySide);
+    const contactPiece = {
+      kind: impactedTile.sprite === "tubo" ? "tuboUnit" : "codo",
+      rotation: impactedTile.rotation,
+      col: foodCol,
+      row: foodRow,
+      anchorCol: foodCol,
+      anchorRow: foodRow,
+    };
 
-  if (route.kind === "blocked") {
-    return shoveSide ? shoveFoodSideways(foodCol, foodRow, shoveSide) : { ok: false, absorbed: false };
+    if (!canPieceAbsorbFromSide(contactPiece, entrySide)) {
+      return shoveSide ? shoveFoodSideways(foodCol, foodRow, shoveSide) : { ok: false, absorbed: false };
+    }
+
+    return applyRouteToSettledFood(foodEntry, foodCol, foodRow);
   }
 
-  return applyRouteToSettledFood(foodEntry, foodCol, foodRow, route);
-}
+  function applyRouteToActiveFood(route) {
+    if (!state.activeFood || route.kind === "blocked") {
+      return false;
+    }
 
-function applyRouteToActiveFood(route) {
-  if (!state.activeFood || route.kind === "blocked") {
-    return false;
+    awardFoodScore(state.activeFood.col, state.activeFood.row);
+    state.activeFood = null;
+    spawnNextEntityIfIdle();
+    return true;
   }
 
-  awardFoodScore(state.activeFood.col, state.activeFood.row);
-  state.activeFood = null;
-  spawnNextEntity();
-  return true;
-}
-
-function applyRouteToSettledFood(foodEntry, sourceCol, sourceRow, route) {
-  if (route.kind === "blocked") {
-    return { ok: false, absorbed: false };
+  function applyRouteToSettledFood(foodEntry, sourceCol, sourceRow) {
+    board[sourceRow][sourceCol] = null;
+    awardFoodScore(sourceCol, sourceRow);
+    syncHud();
+    return { ok: true, absorbed: true };
   }
-
-  board[sourceRow][sourceCol] = null;
-  awardFoodScore(sourceCol, sourceRow);
-  syncHud();
-  return { ok: true, absorbed: true };
-}
 
 function pushSettledFood(col, row, side) {
   const foodEntry = board[row][col];
@@ -1842,14 +1899,14 @@ function pushSettledFood(col, row, side) {
     return true;
   }
 
-  if (nextEntry.type === "piece") {
-    const route = traceFoodPathFromPiece(
-      getPieceFromBoardEntry(nextCol, nextRow, nextEntry),
-      oppositeSide(side)
-    );
+    if (nextEntry.type === "piece") {
+      const contactPiece = getPieceFromBoardEntry(nextCol, nextRow, nextEntry);
+      if (!canPieceAbsorbFromSide(contactPiece, oppositeSide(side))) {
+        return false;
+      }
 
-    return applyRouteToSettledFood(foodEntry, col, row, route);
-  }
+      return applyRouteToSettledFood(foodEntry, col, row);
+    }
 
   return false;
 }
@@ -1910,25 +1967,21 @@ function shiftFoodChain(col, row, side) {
     return { ok: true, col: nextCol, row: nextRow, absorbed: false };
   }
 
-  if (nextEntry.type === "piece") {
-    const route = traceFoodPathFromPiece(
-      getPieceFromBoardEntry(nextCol, nextRow, nextEntry),
-      oppositeSide(side)
-    );
+    if (nextEntry.type === "piece") {
+      const contactPiece = getPieceFromBoardEntry(nextCol, nextRow, nextEntry);
+      if (!canPieceAbsorbFromSide(contactPiece, oppositeSide(side))) {
+        return { ok: false };
+      }
 
-    if (route.kind === "blocked") {
-      return { ok: false };
-    }
-
-    board[row][col] = null;
-    awardFoodScore(col, row);
+      board[row][col] = null;
+      awardFoodScore(col, row);
     return { ok: true, absorbed: true };
   }
 
   return { ok: false };
 }
 
-function reviveSettledFood(foodEntry, col, row) {
+  function reviveSettledFood(foodEntry, col, row) {
   if (!foodEntry || foodEntry.type !== "food") {
     return;
   }
@@ -1942,10 +1995,26 @@ function reviveSettledFood(foodEntry, col, row) {
     col,
     row,
   };
-  syncHud();
-}
+    syncHud();
+  }
 
-function traceFoodPathFromPiece(startPiece, entrySide) {
+  function canPieceAbsorbFromSide(piece, entrySide) {
+    const layout = getShapeLayout(piece.kind, Math.round(piece.rotation / 90));
+    if (!layout) {
+      return false;
+    }
+
+    const anchorCol = piece.anchorCol ?? piece.col;
+    const anchorRow = piece.anchorRow ?? piece.row;
+    const localX = piece.col - anchorCol;
+    const localY = piece.row - anchorRow;
+
+    return layout.ports.some(
+      (port) => port.x === localX && port.y === localY && port.side === entrySide
+    );
+  }
+
+  function traceFoodPathFromPiece(startPiece, entrySide) {
   let piece = startPiece;
   let side = entrySide;
   const visited = new Set();
