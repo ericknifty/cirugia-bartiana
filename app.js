@@ -1767,6 +1767,7 @@ function updateEffects(deltaMs) {
     function resolveImpactedFoods(foods, entrySide, anchorCol, anchorRow, rotationIndex, shoveSide) {
       const allowFallbackShove = foods.length === 1;
       let fallbackResolution = null;
+      let absorbedCount = 0;
 
     for (const targetFood of foods) {
       const resolution = tryResolveSettledFoodWithPiece(
@@ -1784,13 +1785,18 @@ function updateEffects(deltaMs) {
       }
 
       if (resolution.absorbed) {
-        return resolution;
+        absorbedCount += 1;
+        continue;
       }
 
         if (allowFallbackShove && !fallbackResolution) {
           fallbackResolution = resolution;
         }
       }
+
+    if (absorbedCount > 0) {
+      return { ok: true, absorbed: true, count: absorbedCount };
+    }
 
     return fallbackResolution ?? { ok: false, absorbed: false };
   }
