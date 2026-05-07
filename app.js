@@ -1537,6 +1537,7 @@ function spawnNextEntityIfIdle() {
 
   collapseRows(fullRows);
   rebuildBonesFromBoard();
+  settleLooseFoods();
 }
 
 function collapseRows(fullRows) {
