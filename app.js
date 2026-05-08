@@ -25,6 +25,43 @@ const BONE_SAFE_ZONE = {
   rowStart: 0,
   rowEnd: 5,
 };
+const BOSS_LEVEL = 3;
+const BOSS1_WIDTH = 5;
+const BOSS1_HEIGHT = 4;
+const BOSS1_OCCUPIED_CELLS = [
+  { x: 2, y: 0 },
+  { x: 3, y: 0 },
+  { x: 4, y: 0 },
+  { x: 2, y: 1 },
+  { x: 3, y: 1 },
+  { x: 4, y: 1 },
+  { x: 0, y: 2 },
+  { x: 1, y: 2 },
+  { x: 2, y: 2 },
+  { x: 3, y: 2 },
+  { x: 4, y: 2 },
+  { x: 1, y: 3 },
+  { x: 2, y: 3 },
+  { x: 3, y: 3 },
+  { x: 4, y: 3 },
+];
+const BOSS1_PORTS = {
+  upper: { x: 2, y: 0, side: "up" },
+  lower: { x: 0, y: 2, side: "down" },
+};
+const BOSS1_ENTRY_CANDIDATES = [
+  { side: "left", col: 0, row: 2 },
+  { side: "left", col: 0, row: 3 },
+  { side: "right", col: COLS - 1, row: 2 },
+  { side: "right", col: COLS - 1, row: 3 },
+];
+const BOSS1_SPAWN_ZONE = {
+  colStart: 1,
+  colEnd: 3,
+  rowStart: 4,
+  rowEnd: 8,
+};
+const BOSS_FLASH_MS = 220;
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -138,6 +175,24 @@ const optionalAnimatedSpritePaths = {
     "./vinicio_f02.png",
     "./vinicio_f03.png",
     "./vinicio_f04.png",
+  ],
+  boss1: [
+    "./boss1_f01.png",
+    "./boss1_f02.png",
+    "./boss1_f03.png",
+    "./boss1_f04.png",
+  ],
+  Aboss1: [
+    "./Aboss1_f01.png",
+    "./Aboss1_f02.png",
+    "./Aboss1_f03.png",
+    "./Aboss1_f04.png",
+  ],
+  Lboss1: [
+    "./Lboss1_f01.png",
+    "./Lboss1_f02.png",
+    "./Lboss1_f03.png",
+    "./Lboss1_f04.png",
   ],
 };
 
@@ -279,6 +334,8 @@ const state = {
   activeFood: null,
   bones: [],
   entries: [],
+  boss: null,
+  bossFlashMs: 0,
   level: 1,
   score: 0,
   lastDropAt: 0,
@@ -472,6 +529,8 @@ function bootInterface(options = {}) {
   ensureMusicPlaying(!preserveMenuMusic);
   clearBoard();
   state.entries = [];
+  state.boss = null;
+  state.bossFlashMs = 0;
   state.activePiece = null;
   state.activeFood = null;
   state.bones = [];
@@ -663,10 +722,12 @@ function loadLevel(level, options = {}) {
   state.level = level;
   state.menuActive = false;
   ensureMusicPlaying();
+  state.boss = generateLevelBoss(level);
   state.entries = generateLevelEntries(level);
   state.activePiece = null;
   state.activeFood = null;
   state.bones = generateBones();
+  state.bossFlashMs = 0;
   if (resetScore) {
     state.score = 0;
   }
@@ -776,6 +837,10 @@ function canPlaceBone(candidate, bones) {
       return false;
     }
 
+    if (isBossOccupied(cell.col, cell.row)) {
+      return false;
+    }
+
     if (cell.row < 2 || cell.row === ROWS - 1) {
       return false;
     }
@@ -811,7 +876,38 @@ function getBoneCredits(level) {
 }
 
 function getEntryCountForLevel(level) {
+  if (isBossLevel(level)) {
+    return 1;
+  }
+
   return ((level - 1) % 3) + 1;
+}
+
+function isBossLevel(level = state.level) {
+  return level === BOSS_LEVEL;
+}
+
+function generateLevelBoss(level) {
+  if (!isBossLevel(level)) {
+    return null;
+  }
+
+  const candidates = [];
+  for (let row = BOSS1_SPAWN_ZONE.rowStart; row <= BOSS1_SPAWN_ZONE.rowEnd; row += 1) {
+    for (let col = BOSS1_SPAWN_ZONE.colStart; col <= BOSS1_SPAWN_ZONE.colEnd; col += 1) {
+      candidates.push({
+        kind: "boss1",
+        dullKey: "Aboss1",
+        vividKey: "boss1",
+        col,
+        row,
+        width: BOSS1_WIDTH,
+        height: BOSS1_HEIGHT,
+      });
+    }
+  }
+
+  return candidates[Math.floor(Math.random() * candidates.length)] ?? null;
 }
 
 function getEntryBand(level) {
@@ -825,6 +921,11 @@ function getEntryBand(level) {
 }
 
 function generateLevelEntries(level) {
+  if (isBossLevel(level)) {
+    const candidates = BOSS1_ENTRY_CANDIDATES.map((entry) => ({ ...entry }));
+    return [candidates[Math.floor(Math.random() * candidates.length)]];
+  }
+
   const band = getEntryBand(level);
   const targetCount = getEntryCountForLevel(level);
   const entries = [];
@@ -950,6 +1051,10 @@ function canPlacePiece(piece, col, row, rotationIndex) {
       return false;
     }
 
+    if (isBossOccupied(cell.col, cell.row)) {
+      return false;
+    }
+
     if (board[cell.row][cell.col] !== null) {
       return false;
     }
@@ -968,6 +1073,10 @@ function getImpactedFoods(piece, col, row, rotationIndex) {
 
   for (const cell of cells) {
     if (!isInside(cell.col, cell.row)) {
+      return [];
+    }
+
+    if (isBossOccupied(cell.col, cell.row)) {
       return [];
     }
 
@@ -1340,6 +1449,7 @@ function frame(timestamp) {
       updateEffects(deltaMs);
       state.pathBlinkMs += deltaMs;
       state.bannerMs = Math.max(0, state.bannerMs - deltaMs);
+      state.bossFlashMs = Math.max(0, state.bossFlashMs - deltaMs);
     }
     state.lastFrameAt = timestamp;
 
@@ -1379,6 +1489,7 @@ function frame(timestamp) {
     if (deltaMs && (state.levelComplete || state.failed)) {
       updateEffects(deltaMs);
       state.pathBlinkMs += deltaMs;
+      state.bossFlashMs = Math.max(0, state.bossFlashMs - deltaMs);
     }
     state.lastFrameAt = timestamp;
   }
@@ -1512,8 +1623,20 @@ function lockBone() {
   }
 
   const nextCell = board[nextRow][currentCol];
+  const bossCell = getBossCellInfo(currentCol, nextRow);
 
   if (!nextCell) {
+    if (bossCell) {
+      if (canBossAbsorbFromSide(bossCell.col, bossCell.row, "up")) {
+        awardFoodScore(state.activeFood.col, state.activeFood.row);
+        state.activeFood = null;
+        spawnNextEntityIfIdle();
+        return;
+      }
+      settleFood();
+      return;
+    }
+
     state.activeFood.row = nextRow;
     return;
   }
@@ -1577,12 +1700,12 @@ function spawnNextEntityIfIdle() {
   }
 }
 
-  function clearCompletedRows() {
+function clearCompletedRows() {
   const fullRows = [];
   for (let row = 0; row < ROWS; row += 1) {
     let isFull = true;
     for (let col = 0; col < COLS; col += 1) {
-      if (board[row][col] === null) {
+      if (board[row][col] === null && !isBossOccupied(col, row)) {
         isFull = false;
         break;
       }
@@ -1599,22 +1722,53 @@ function spawnNextEntityIfIdle() {
 
   playSound("explosion");
   let restoredCredits = 0;
+  let bossDamaged = false;
+  const cellsToClear = new Set();
 
   for (const row of fullRows) {
     for (let col = 0; col < COLS; col += 1) {
-      if (board[row][col]?.type === "bone") {
-        restoredCredits += 1;
-      }
-      board[row][col] = null;
+      cellsToClear.add(`${col}:${row}`);
     }
   }
 
+  if (state.boss && fullRows.some((row) => row >= state.boss.row && row < state.boss.row + state.boss.height)) {
+    bossDamaged = true;
+    for (const cell of getBossExpandedClearCells(1)) {
+      cellsToClear.add(`${cell.col}:${cell.row}`);
+    }
+  }
+
+  for (const key of cellsToClear) {
+    const [colText, rowText] = key.split(":");
+    const col = Number(colText);
+    const row = Number(rowText);
+    if (!isInside(col, row) || isBossOccupied(col, row)) {
+      continue;
+    }
+    if (board[row][col]?.type === "bone") {
+      restoredCredits += 1;
+    }
+    board[row][col] = null;
+  }
+
   state.boneCreditsAvailable += restoredCredits;
+  if (bossDamaged) {
+    state.bossFlashMs = BOSS_FLASH_MS;
+  }
 
   for (const row of fullRows) {
     for (let col = 0; col < COLS; col += 1) {
       spawnRowFlash(col, row);
       spawnBurst(col, row, "#8de3ff", 9, 26);
+    }
+  }
+
+  if (bossDamaged) {
+    for (const cell of getBossExpandedClearCells(1)) {
+      if (isBossOccupied(cell.col, cell.row)) {
+        continue;
+      }
+      spawnBurst(cell.col, cell.row, "#ffd7e8", 4, 18);
     }
   }
 
@@ -1624,6 +1778,11 @@ function spawnNextEntityIfIdle() {
 }
 
 function collapseRows(fullRows) {
+  if (state.boss) {
+    collapseRowsAroundBoss(fullRows);
+    return;
+  }
+
   const clearedRows = new Set(fullRows);
   const nextBoard = createBoard();
   let targetRow = ROWS - 1;
@@ -1644,6 +1803,91 @@ function collapseRows(fullRows) {
       board[row][col] = nextBoard[row][col];
     }
   }
+}
+
+function collapseRowsAroundBoss(fullRows) {
+  const clearedRows = new Set(fullRows);
+  const nextBoard = createBoard();
+  const bossTop = state.boss.row;
+  const bossBottom = state.boss.row + state.boss.height - 1;
+  const segments = [
+    { start: 0, end: bossTop - 1 },
+    { start: bossTop, end: bossBottom },
+    { start: bossBottom + 1, end: ROWS - 1 },
+  ];
+
+  for (const segment of segments) {
+    if (segment.start > segment.end) {
+      continue;
+    }
+
+    const clearedInSegment = fullRows
+      .filter((row) => row >= segment.start && row <= segment.end)
+      .sort((a, b) => a - b);
+
+    if (clearedInSegment.length === 0) {
+      for (let row = segment.start; row <= segment.end; row += 1) {
+        for (let col = 0; col < COLS; col += 1) {
+          if (board[row][col]) {
+            nextBoard[row][col] = { ...board[row][col] };
+          }
+        }
+      }
+      continue;
+    }
+
+    for (let row = segment.end; row >= segment.start; row -= 1) {
+      if (clearedRows.has(row)) {
+        continue;
+      }
+
+      const shift = clearedInSegment.filter((clearedRow) => clearedRow > row).length;
+      const targetRow = row + shift;
+      for (let col = 0; col < COLS; col += 1) {
+        if (board[row][col] && !isBossOccupied(col, targetRow)) {
+          nextBoard[targetRow][col] = { ...board[row][col] };
+        }
+      }
+    }
+  }
+
+  clearBossOverlap(nextBoard);
+
+  for (let row = 0; row < ROWS; row += 1) {
+    for (let col = 0; col < COLS; col += 1) {
+      board[row][col] = nextBoard[row][col];
+    }
+  }
+}
+
+function clearBossOverlap(targetBoard) {
+  if (!state.boss) {
+    return;
+  }
+
+  for (const cell of getBossOccupiedCells()) {
+    targetBoard[cell.row][cell.col] = null;
+  }
+}
+
+function getBossExpandedClearCells(padding = 1, boss = state.boss) {
+  if (!boss) {
+    return [];
+  }
+
+  const cells = [];
+  const startCol = Math.max(0, boss.col - padding);
+  const endCol = Math.min(COLS - 1, boss.col + boss.width - 1 + padding);
+  const startRow = Math.max(0, boss.row - padding);
+  const endRow = Math.min(ROWS - 1, boss.row + boss.height - 1 + padding);
+
+  for (let row = startRow; row <= endRow; row += 1) {
+    for (let col = startCol; col <= endCol; col += 1) {
+      cells.push({ col, row });
+    }
+  }
+
+  return cells;
 }
 
 function rebuildBonesFromBoard() {
@@ -1977,7 +2221,15 @@ function pushSettledFood(col, row, side) {
   }
 
   const nextEntry = board[nextRow][nextCol];
+  const bossCell = getBossCellInfo(nextCol, nextRow);
   if (!nextEntry) {
+    if (bossCell) {
+      if (canBossAbsorbFromSide(nextCol, nextRow, oppositeSide(side))) {
+        return applyRouteToSettledFood(foodEntry, col, row).ok;
+      }
+      return false;
+    }
+
     board[nextRow][nextCol] = foodEntry;
     board[row][col] = null;
     return true;
@@ -2034,6 +2286,7 @@ function settleLooseFoods(excludedCell = null) {
       while (
         targetRow + 1 < ROWS &&
         board[targetRow + 1][col] === null &&
+        !isBossOccupied(col, targetRow + 1) &&
         !(excludedCell && excludedCell.col === col && excludedCell.row === targetRow + 1)
       ) {
         targetRow += 1;
@@ -2079,7 +2332,17 @@ function shiftFoodChain(col, row, side) {
   }
 
   const nextEntry = board[nextRow][nextCol];
+  const bossCell = getBossCellInfo(nextCol, nextRow);
   if (!nextEntry) {
+    if (bossCell) {
+      if (canBossAbsorbFromSide(nextCol, nextRow, oppositeSide(side))) {
+        board[row][col] = null;
+        awardFoodScore(col, row);
+        return { ok: true, absorbed: true };
+      }
+      return { ok: false };
+    }
+
     board[nextRow][nextCol] = foodEntry;
     board[row][col] = null;
     return { ok: true, col: nextCol, row: nextRow, absorbed: false };
@@ -2209,82 +2472,42 @@ function shiftFoodChain(col, row, side) {
 }
 
 function findConnectedPathFromEntry(entry) {
-  const startCol = entry.col;
-  const startRow = entry.row;
-  const entrySide = entry.side === "up" ? "up" : entry.side;
-  const startEntry = board[startRow][startCol];
-  if (!startEntry || startEntry.type !== "piece") {
-    return null;
-  }
-
-  let piece = getPieceFromBoardEntry(startCol, startRow, startEntry);
-  let side = entrySide;
-  const visited = new Set();
-  const highlighted = [];
-  const highlightedKeys = new Set();
-
-  while (true) {
-    const visitKey = `${piece.col}:${piece.row}:${side}`;
-    if (visited.has(visitKey)) {
-      return null;
-    }
-    visited.add(visitKey);
-
-    const layout = getShapeLayout(piece.kind, Math.round(piece.rotation / 90));
-    if (!layout) {
-      return null;
-    }
-
-    const anchorCol = piece.anchorCol ?? piece.col;
-    const anchorRow = piece.anchorRow ?? piece.row;
-    for (const cell of layout.cells) {
-      const absCol = anchorCol + cell.x;
-      const absRow = anchorRow + cell.y;
-      const key = `${absCol}:${absRow}`;
-      if (!highlightedKeys.has(key)) {
-        highlightedKeys.add(key);
-        highlighted.push({ col: absCol, row: absRow });
-      }
-    }
-
-    const localX = piece.col - anchorCol;
-    const localY = piece.row - anchorRow;
-    const entryPort = layout.ports.find(
-      (port) => port.x === localX && port.y === localY && port.side === side
-    );
-
-    if (!entryPort) {
-      return null;
-    }
-
-    const exitPort = layout.ports.find((port) => port !== entryPort);
-    const exitDelta = directionToDelta(exitPort.side);
-    const nextCol = anchorCol + exitPort.x + exitDelta.x;
-    const nextRow = anchorRow + exitPort.y + exitDelta.y;
-    const exitSide = exitPort.side;
-
+  return tracePiecePath(entry.col, entry.row, entry.side === "up" ? "up" : entry.side, ({ nextCol, nextRow, exitSide }) => {
     if (nextRow >= ROWS) {
-      if (exitSide === "down" && EXIT_COLUMNS.includes(nextCol)) {
-        return highlighted;
-      }
-      return null;
+      return exitSide === "down" && EXIT_COLUMNS.includes(nextCol) ? "success" : "blocked";
     }
 
     if (!isInside(nextCol, nextRow)) {
-      return null;
+      return "blocked";
     }
 
-    const nextEntry = board[nextRow][nextCol];
-    if (!nextEntry || nextEntry.type !== "piece") {
-      return null;
-    }
-
-    piece = getPieceFromBoardEntry(nextCol, nextRow, nextEntry);
-    side = oppositeSide(exitSide);
-  }
+    return null;
+  });
 }
 
 function checkLevelCompletion() {
+  if (isBossLevel() && state.boss) {
+    const bossState = getBossConnectionState();
+    if (!bossState || !bossState.upperConnected || !bossState.lowerConnected) {
+      return false;
+    }
+
+    state.levelComplete = true;
+    state.pathHighlight = bossState.highlighted;
+    state.pathBlinkMs = 0;
+    state.activePiece = null;
+    state.activeFood = null;
+    unlockNextLevel(state.level);
+    showModal(
+      "level-complete",
+      `Nivel ${state.level} Terminado`,
+      getCompletionBodyText(state.level, 1),
+      "Siguiente Nivel",
+      "Reiniciar"
+    );
+    return true;
+  }
+
   const combined = [];
   const seen = new Set();
 
@@ -2361,6 +2584,10 @@ function isBlocked(col, row, options = {}) {
     state.activePiece.col === col &&
     state.activePiece.row === row
   ) {
+    return true;
+  }
+
+  if (isBossOccupied(col, row)) {
     return true;
   }
 
@@ -2838,6 +3065,8 @@ function drawPathHighlight() {
 }
 
 function drawStaticActors() {
+  drawBoss();
+
   for (const actor of state.bones) {
     const widthCells = actor.rotation % 180 === 0 ? actor.span : 1;
     const heightCells = actor.rotation % 180 === 0 ? 1 : actor.span;
@@ -3045,6 +3274,287 @@ function getAnimatedSprite(key, speedMultiplier = null) {
   return frames[frameIndex] ?? images[resolvedKey] ?? images[key];
 }
 
+function getBossOccupiedCells(boss = state.boss) {
+  if (!boss) {
+    return [];
+  }
+
+  return BOSS1_OCCUPIED_CELLS.map((cell) => ({
+    col: boss.col + cell.x,
+    row: boss.row + cell.y,
+    localX: cell.x,
+    localY: cell.y,
+  }));
+}
+
+function getBossCellInfo(col, row, boss = state.boss) {
+  if (!boss) {
+    return null;
+  }
+
+  const localX = col - boss.col;
+  const localY = row - boss.row;
+  const occupied = BOSS1_OCCUPIED_CELLS.some((cell) => cell.x === localX && cell.y === localY);
+  if (!occupied) {
+    return null;
+  }
+
+  return {
+    boss,
+    col,
+    row,
+    localX,
+    localY,
+  };
+}
+
+function isBossOccupied(col, row, boss = state.boss) {
+  return Boolean(getBossCellInfo(col, row, boss));
+}
+
+function getBossPortAbsolute(boss, portKey) {
+  const port = BOSS1_PORTS[portKey];
+  if (!boss || !port) {
+    return null;
+  }
+
+  return {
+    key: portKey,
+    side: port.side,
+    col: boss.col + port.x,
+    row: boss.row + port.y,
+  };
+}
+
+function canBossAbsorbFromSide(col, row, entrySide, boss = state.boss) {
+  const bossCell = getBossCellInfo(col, row, boss);
+  if (!bossCell) {
+    return false;
+  }
+
+  return Object.values(BOSS1_PORTS).some(
+    (port) =>
+      bossCell.localX === port.x &&
+      bossCell.localY === port.y &&
+      port.side === entrySide
+  );
+}
+
+function tracePiecePath(startCol, startRow, entrySide, resolveTarget) {
+  const startEntry = board[startRow]?.[startCol];
+  if (!startEntry || startEntry.type !== "piece") {
+    return null;
+  }
+
+  let piece = getPieceFromBoardEntry(startCol, startRow, startEntry);
+  let side = entrySide;
+  const visited = new Set();
+  const highlighted = [];
+  const highlightedKeys = new Set();
+
+  while (true) {
+    const visitKey = `${piece.col}:${piece.row}:${side}`;
+    if (visited.has(visitKey)) {
+      return null;
+    }
+    visited.add(visitKey);
+
+    const layout = getShapeLayout(piece.kind, Math.round(piece.rotation / 90));
+    if (!layout) {
+      return null;
+    }
+
+    const anchorCol = piece.anchorCol ?? piece.col;
+    const anchorRow = piece.anchorRow ?? piece.row;
+    for (const cell of layout.cells) {
+      const absCol = anchorCol + cell.x;
+      const absRow = anchorRow + cell.y;
+      const key = `${absCol}:${absRow}`;
+      if (!highlightedKeys.has(key)) {
+        highlightedKeys.add(key);
+        highlighted.push({ col: absCol, row: absRow });
+      }
+    }
+
+    const localX = piece.col - anchorCol;
+    const localY = piece.row - anchorRow;
+    const entryPort = layout.ports.find(
+      (port) => port.x === localX && port.y === localY && port.side === side
+    );
+
+    if (!entryPort) {
+      return null;
+    }
+
+    const exitPort = layout.ports.find((port) => port !== entryPort);
+    if (!exitPort) {
+      return null;
+    }
+
+    const exitDelta = directionToDelta(exitPort.side);
+    const nextCol = anchorCol + exitPort.x + exitDelta.x;
+    const nextRow = anchorRow + exitPort.y + exitDelta.y;
+    const exitSide = exitPort.side;
+
+    const outcome = resolveTarget({
+      nextCol,
+      nextRow,
+      exitSide,
+      highlighted,
+      highlightedKeys,
+    });
+
+    if (outcome === "success") {
+      return highlighted;
+    }
+
+    if (outcome === "blocked") {
+      return null;
+    }
+
+    if (!isInside(nextCol, nextRow)) {
+      return null;
+    }
+
+    const nextEntry = board[nextRow][nextCol];
+    if (!nextEntry || nextEntry.type !== "piece") {
+      return null;
+    }
+
+    piece = getPieceFromBoardEntry(nextCol, nextRow, nextEntry);
+    side = oppositeSide(exitSide);
+  }
+}
+
+function findConnectedPathFromEntryToBossPort(entry, portKey, boss = state.boss) {
+  const port = getBossPortAbsolute(boss, portKey);
+  if (!port) {
+    return null;
+  }
+
+  return tracePiecePath(entry.col, entry.row, entry.side, ({ nextCol, nextRow, exitSide }) => {
+    if (!isInside(nextCol, nextRow)) {
+      return "blocked";
+    }
+
+    if (nextCol === port.col && nextRow === port.row) {
+      return exitSide === oppositeSide(port.side) ? "success" : "blocked";
+    }
+
+    if (isBossOccupied(nextCol, nextRow, boss)) {
+      return "blocked";
+    }
+
+    return null;
+  });
+}
+
+function findConnectedPathFromBossPortToExit(portKey, boss = state.boss) {
+  const port = getBossPortAbsolute(boss, portKey);
+  if (!port) {
+    return null;
+  }
+
+  const delta = directionToDelta(port.side);
+  const startCol = port.col + delta.x;
+  const startRow = port.row + delta.y;
+  if (!isInside(startCol, startRow)) {
+    return null;
+  }
+
+  return tracePiecePath(startCol, startRow, oppositeSide(port.side), ({ nextCol, nextRow, exitSide }) => {
+    if (nextRow >= ROWS) {
+      return exitSide === "down" && EXIT_COLUMNS.includes(nextCol) ? "success" : "blocked";
+    }
+
+    if (!isInside(nextCol, nextRow)) {
+      return "blocked";
+    }
+
+    if (isBossOccupied(nextCol, nextRow, boss)) {
+      return "blocked";
+    }
+
+    return null;
+  });
+}
+
+function getBossConnectionState(boss = state.boss) {
+  if (!boss) {
+    return null;
+  }
+
+  const upperPath = state.entries[0] ? findConnectedPathFromEntryToBossPort(state.entries[0], "upper", boss) : null;
+  const lowerPath = findConnectedPathFromBossPortToExit("lower", boss);
+  const highlighted = [];
+  const seen = new Set();
+
+  for (const cell of getBossOccupiedCells(boss)) {
+    const key = `${cell.col}:${cell.row}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      highlighted.push({ col: cell.col, row: cell.row });
+    }
+  }
+
+  for (const path of [upperPath, lowerPath]) {
+    if (!path) {
+      continue;
+    }
+    for (const cell of path) {
+      const key = `${cell.col}:${cell.row}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        highlighted.push(cell);
+      }
+    }
+  }
+
+  return {
+    upperConnected: Boolean(upperPath),
+    lowerConnected: Boolean(lowerPath),
+    connectedCount: Number(Boolean(upperPath)) + Number(Boolean(lowerPath)),
+    highlighted,
+  };
+}
+
+function drawBoss() {
+  if (!state.boss) {
+    return;
+  }
+
+  const bossState = getBossConnectionState();
+  const vivid = bossState?.connectedCount > 0;
+  const speedMultiplier = bossState?.connectedCount === 2 ? 1 : 2;
+  const spriteKey = vivid ? state.boss.vividKey : state.boss.dullKey;
+  const image = getAnimatedSprite(spriteKey, speedMultiplier);
+  if (!image) {
+    return;
+  }
+
+  const drawX = BOARD_X + state.boss.col * CELL;
+  const drawY = BOARD_Y + state.boss.row * CELL;
+  const drawWidth = state.boss.width * CELL;
+  const drawHeight = state.boss.height * CELL;
+
+  ctx.save();
+  ctx.drawImage(image, drawX, drawY, drawWidth, drawHeight);
+  if (state.bossFlashMs > 0) {
+    const flashImage = getAnimatedSprite("Lboss1", speedMultiplier);
+    if (flashImage) {
+      ctx.globalAlpha = 0.2 + 0.6 * (state.bossFlashMs / BOSS_FLASH_MS);
+      ctx.drawImage(flashImage, drawX, drawY, drawWidth, drawHeight);
+    } else {
+      ctx.globalAlpha = 0.2 + 0.45 * (state.bossFlashMs / BOSS_FLASH_MS);
+      ctx.fillStyle = "#ffffff";
+      for (const cell of getBossOccupiedCells()) {
+        ctx.fillRect(BOARD_X + cell.col * CELL, BOARD_Y + cell.row * CELL, CELL, CELL);
+      }
+    }
+  }
+  ctx.restore();
+}
+
 function isPhase2Level(level = state.level) {
   return level >= 4 && level <= 6;
 }
@@ -3074,6 +3584,10 @@ function getOrganicFrameSpeedMultiplier(surface = "board") {
 }
 
 function getLevelObjectiveBanner(level = state.level) {
+  if (isBossLevel(level)) {
+    return "Conecta el estomago con el trasero";
+  }
+
   if (isPhase2Level(level)) {
     const entryCount = getEntryCountForLevel(level);
     return entryCount === 1
@@ -3085,6 +3599,10 @@ function getLevelObjectiveBanner(level = state.level) {
 }
 
 function getCompletionBodyText(level, entryCount) {
+  if (isBossLevel(level)) {
+    return "El estomago quedo conectado. Continua para pasar al siguiente nivel.";
+  }
+
   if (isPhase2Level(level)) {
     return entryCount === 1
       ? "La vena quedo conectada. Continua para pasar al siguiente nivel."
