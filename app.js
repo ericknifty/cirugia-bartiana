@@ -77,6 +77,16 @@ const imagePaths = {
   comida3: "./comida3.png",
 };
 
+const optionalImagePaths = {
+  bg2: "./bg2.png",
+  bg3: "./bg3.png",
+  colesterol_1: "./colesterol_1.png",
+  colesterol_2: "./colesterol_2.png",
+  colesterol_3: "./colesterol_3.png",
+  globulo_rojo: "./globulo_rojo.png",
+  globulo_blanco: "./globulo_blanco.png",
+};
+
 const animatedSpritePaths = {
   tubo: [
     "./tubo_f01.png",
@@ -104,14 +114,49 @@ const animatedSpritePaths = {
   ],
 };
 
+const optionalAnimatedSpritePaths = {
+  "2marco": [
+    "./2marco_f01.png",
+    "./2marco_f02.png",
+    "./2marco_f03.png",
+    "./2marco_f04.png",
+  ],
+  vena: [
+    "./vena_f01.png",
+    "./vena_f02.png",
+    "./vena_f03.png",
+    "./vena_f04.png",
+  ],
+  vodo: [
+    "./vodo_f01.png",
+    "./vodo_f02.png",
+    "./vodo_f03.png",
+    "./vodo_f04.png",
+  ],
+  vinicio: [
+    "./vinicio_f01.png",
+    "./vinicio_f02.png",
+    "./vinicio_f03.png",
+    "./vinicio_f04.png",
+  ],
+};
+
 const ANIMATION_FRAME_MS = 140;
 
 const soundPaths = {
   coin: "./coin.wav",
   explosion: "./explosion.wav",
+  music0: "./music0.mp3",
   music1: "./music1.mp3",
   music2: "./music2.mp3",
   music3: "./music3.mp3",
+  music4: "./music4.mp3",
+  music5: "./music5.mp3",
+  music6: "./music6.mp3",
+  music7: "./music7.mp3",
+  music8: "./music8.mp3",
+  music9: "./music9.mp3",
+  music10: "./music10.mp3",
 };
 
 const PROFILE_STORAGE_KEY = "cirugia-bartiana-profile";
@@ -276,6 +321,10 @@ Promise.all(
     ...Object.entries(animatedSpritePaths).flatMap(([key, sources]) =>
       sources.map((src, index) => loadAnimationFrame(key, index, src))
     ),
+    ...Object.entries(optionalImagePaths).map(([key, src]) => loadOptionalImage(key, src)),
+    ...Object.entries(optionalAnimatedSpritePaths).flatMap(([key, sources]) =>
+      sources.map((src, index) => loadOptionalAnimationFrame(key, index, src))
+    ),
   ]
 ).then(() => {
   bootInterface();
@@ -310,6 +359,31 @@ function loadAnimationFrame(key, index, src) {
   });
 }
 
+function loadOptionalImage(key, src) {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => {
+      images[key] = image;
+      resolve();
+    };
+    image.onerror = () => resolve();
+    image.src = src;
+  });
+}
+
+function loadOptionalAnimationFrame(key, index, src) {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => {
+      animatedImages[key] ??= [];
+      animatedImages[key][index] = image;
+      resolve();
+    };
+    image.onerror = () => resolve();
+    image.src = src;
+  });
+}
+
 function createSounds() {
   const loadedSounds = {};
   for (const [key, src] of Object.entries(soundPaths)) {
@@ -331,7 +405,7 @@ function playSound(key) {
   }
 
   if (key.startsWith("music")) {
-    ensureMusicPlaying();
+    ensureMusicKey(key);
     return;
   }
 
@@ -340,8 +414,7 @@ function playSound(key) {
   audio.play().catch(() => {});
 }
 
-function ensureMusicPlaying(reset = false) {
-  const targetKey = getMusicKeyForLevel(state.level);
+function ensureMusicKey(targetKey, reset = false) {
   const music = sounds[targetKey];
   if (!music) {
     return;
@@ -363,14 +436,21 @@ function ensureMusicPlaying(reset = false) {
   state.currentMusicKey = targetKey;
 }
 
+function getDesiredMusicKey() {
+  if (state.menuActive || state.failed) {
+    return "music0";
+  }
+
+  return getMusicKeyForLevel(state.level);
+}
+
+function ensureMusicPlaying(reset = false) {
+  ensureMusicKey(getDesiredMusicKey(), reset);
+}
+
 function getMusicKeyForLevel(level) {
-  if (level >= 7) {
-    return "music3";
-  }
-  if (level >= 4) {
-    return "music2";
-  }
-  return "music1";
+  const clampedLevel = Math.max(1, Math.min(10, Number(level) || 1));
+  return `music${clampedLevel}`;
 }
 
 function clearBoard() {
@@ -381,12 +461,15 @@ function clearBoard() {
   }
 }
 
-function bootInterface() {
+function bootInterface(options = {}) {
+  const { preserveMenuMusic = false } = options;
   state.profile = loadProfile();
   state.audioMuted = loadAudioMuted();
   applyAudioMuteState();
   state.level = 1;
-  ensureMusicPlaying(true);
+  state.menuActive = true;
+  state.failed = false;
+  ensureMusicPlaying(!preserveMenuMusic);
   clearBoard();
   state.entries = [];
   state.activePiece = null;
@@ -609,7 +692,7 @@ function loadLevel(level, options = {}) {
   state.effects = [];
   state.pathHighlight = [];
   state.pathBlinkMs = 0;
-  state.bannerText = "Conecta las tripas con el trasero";
+  state.bannerText = getLevelObjectiveBanner(level);
   state.bannerMs = 1800;
   state.modalMode = null;
   markStaticActors(state.bones);
@@ -2231,10 +2314,7 @@ function checkLevelCompletion() {
   state.activeFood = null;
   unlockNextLevel(state.level);
   const entryCount = state.entries.length;
-  const body =
-    entryCount === 1
-      ? "La tripa quedo conectada. Continua para pasar al siguiente nivel."
-      : "Las tripas quedaron conectadas. Continua para pasar al siguiente nivel.";
+  const body = getCompletionBodyText(state.level, entryCount);
   showModal(
     "level-complete",
     `Nivel ${state.level} Terminado`,
@@ -2251,15 +2331,12 @@ function triggerFailure(reason) {
   state.activeFood = null;
   state.pathHighlight = [];
   state.pathBlinkMs = 0;
-  if (state.currentMusicKey && sounds[state.currentMusicKey]) {
-    sounds[state.currentMusicKey].currentTime = 0;
-  }
+  ensureMusicKey("music0", true);
   showModal(
     "failed",
     `Nivel ${state.level} Fallado`,
     reason,
     "Reintentar",
-    "Reiniciar",
     "Salir al Menu"
   );
 }
@@ -2315,6 +2392,8 @@ function syncHud() {
   if (pauseLevel) {
     pauseLevel.textContent = `NIVEL ${state.level}`;
   }
+  cabinet.classList.toggle("phase-2", isPhase2Level() && Boolean(images.bg2));
+  cabinet.classList.toggle("phase-3", state.level >= 7 && state.level <= 9 && Boolean(images.bg3));
   drawNextPiecePreview();
 }
 
@@ -2342,7 +2421,7 @@ function drawEntityPreview(targetCtx, targetCanvas, entity) {
   }
 
   if (entity.type === "food") {
-    const image = images[entity.key];
+    const image = images[getFoodVisualKey(entity.key)];
     if (!image) {
       return;
     }
@@ -2368,7 +2447,7 @@ function drawEntityPreview(targetCtx, targetCanvas, entity) {
   }
 
   if (entity.type === "bone") {
-    const image = images[entity.template.key];
+    const image = images[getBoneVisualKey(entity.template.key)];
     const widthCells = entity.template.rotationIndex % 2 === 1 ? 1 : entity.template.span;
     const heightCells = entity.template.rotationIndex % 2 === 1 ? entity.template.span : 1;
     const scale = Math.min(
@@ -2463,6 +2542,8 @@ function syncPauseButton() {
 
 function showModal(mode, title, body, primaryLabel, secondaryLabel, tertiaryLabel = "") {
   state.modalMode = mode;
+  modalOverlay.classList.remove("mode-paused", "mode-failed", "mode-level-complete");
+  modalOverlay.classList.add(`mode-${mode}`);
   modalTitle.textContent = title;
   modalBody.textContent = body;
   modalPrimary.textContent = primaryLabel;
@@ -2479,6 +2560,7 @@ function showModal(mode, title, body, primaryLabel, secondaryLabel, tertiaryLabe
 function hideModal() {
   state.modalMode = null;
   modalOverlay.classList.add("hidden");
+  modalOverlay.classList.remove("mode-paused", "mode-failed", "mode-level-complete");
   modalTertiary.classList.add("hidden");
 }
 
@@ -2509,7 +2591,10 @@ function renderFrontUi() {
 }
 
 function drawUiOrganicFrame() {
-  const frameImage = getAnimatedSprite("marco", 1);
+  const frameImage = getAnimatedSprite(
+    getOrganicFrameSpriteKey(),
+    getOrganicFrameSpeedMultiplier("ui")
+  );
   if (!frameImage) {
     return;
   }
@@ -2571,7 +2656,7 @@ function drawCabinetShadow() {
 
 function drawBoardFrame() {
   roundRect(ctx, FRAME_X, FRAME_Y, FRAME_WIDTH, FRAME_HEIGHT, 22);
-  ctx.fillStyle = "#3a151c";
+  ctx.fillStyle = "#380713";
   ctx.fill();
 
   drawButtBase();
@@ -2589,7 +2674,10 @@ function drawBoardFrame() {
 }
 
 function drawOrganicFrame() {
-  const frameImage = getAnimatedSprite("marco");
+  const frameImage = getAnimatedSprite(
+    getOrganicFrameSpriteKey(),
+    getOrganicFrameSpeedMultiplier("board")
+  );
   if (!frameImage) {
     return;
   }
@@ -2659,7 +2747,7 @@ function drawRepeatedFrameStripOnContext(targetCtx, image, x, y, length, orienta
 function drawGrid() {
   ctx.save();
   ctx.translate(BOARD_X, BOARD_Y);
-  ctx.fillStyle = "#3a151c";
+  ctx.fillStyle = "#380713";
   ctx.fillRect(0, 0, COLS * CELL, ROWS * CELL);
   ctx.strokeStyle = "rgba(255, 255, 255, 0.13)";
   ctx.lineWidth = 1;
@@ -2731,7 +2819,7 @@ function drawButtLabel() {
   ctx.fillStyle = "rgba(240, 240, 248, 0.96)";
   ctx.font = 'bold 15px "Trebuchet MS", Arial, sans-serif';
   ctx.textAlign = "center";
-  ctx.fillText("Trasero", buttCenterX, buttCenterY + 5);
+  ctx.fillText(getExitLabel(), buttCenterX, buttCenterY + 5);
 }
 
 function drawPathHighlight() {
@@ -2753,16 +2841,16 @@ function drawStaticActors() {
   for (const actor of state.bones) {
     const widthCells = actor.rotation % 180 === 0 ? actor.span : 1;
     const heightCells = actor.rotation % 180 === 0 ? 1 : actor.span;
-    drawSprite(images[actor.key], actor.col, actor.row, actor.rotation, widthCells, heightCells, 0, true);
+    drawSprite(images[getBoneVisualKey(actor.key)], actor.col, actor.row, actor.rotation, widthCells, heightCells, 0, true);
   }
 }
 
 function drawLockedPieces() {
   for (let row = 0; row < ROWS; row += 1) {
     for (let col = 0; col < COLS; col += 1) {
-      const entry = board[row][col];
-      if (entry && entry.type === "piece") {
-        const imageKey = entry.kind === "tuboUnit" ? "tubo" : "codo";
+        const entry = board[row][col];
+        if (entry && entry.type === "piece") {
+          const imageKey = entry.kind === "tuboUnit" ? "tubo" : "codo";
         drawSprite(getAnimatedSprite(imageKey), col, row, entry.rotation, 1, 1, 0, false);
       }
     }
@@ -2774,7 +2862,7 @@ function drawSettledFoods() {
     for (let col = 0; col < COLS; col += 1) {
       const entry = board[row][col];
       if (entry && entry.type === "food") {
-        drawSprite(images[entry.key], col, row, 0, 1, 1);
+        drawSprite(images[getFoodVisualKey(entry.key)], col, row, 0, 1, 1);
       }
     }
   }
@@ -2789,7 +2877,7 @@ function drawActivePiece() {
     const widthCells = state.activePiece.rotationIndex % 2 === 1 ? 1 : state.activePiece.span;
     const heightCells = state.activePiece.rotationIndex % 2 === 1 ? state.activePiece.span : 1;
     drawSprite(
-      images[state.activePiece.key],
+      images[getBoneVisualKey(state.activePiece.key)],
       state.activePiece.col,
       state.activePiece.row,
       (state.activePiece.rotationIndex % 2) * 90,
@@ -2810,7 +2898,7 @@ function drawActiveFood() {
     return;
   }
 
-  drawSprite(images[state.activeFood.key], state.activeFood.col, state.activeFood.row, 0, 1, 1);
+  drawSprite(images[getFoodVisualKey(state.activeFood.key)], state.activeFood.col, state.activeFood.row, 0, 1, 1);
 }
 
 function drawLevelIndicator() {}
@@ -2829,9 +2917,9 @@ function drawBanner() {
   ctx.fillStyle = "#ffd85f";
   ctx.font = 'bold 22px "Trebuchet MS", Arial, sans-serif';
   ctx.textAlign = "center";
-  ctx.fillText(state.bannerText, canvas.width / 2, BOARD_Y + 283);
-  ctx.restore();
-}
+    ctx.fillText(state.bannerText, canvas.width / 2, BOARD_Y + 283);
+    ctx.restore();
+  }
 
 function drawEffects() {
   if (state.effects.length === 0) {
@@ -2920,7 +3008,7 @@ function drawPieceComposite(targetCtx, layout, originX, originY, scale = 1, high
     targetCtx.restore();
   }
 
-  for (const tile of layout.tiles ?? []) {
+    for (const tile of layout.tiles ?? []) {
     const image = getAnimatedSprite(tile.sprite);
     if (!image) {
       continue;
@@ -2939,19 +3027,116 @@ function drawPieceComposite(targetCtx, layout, originX, originY, scale = 1, high
 }
 
 function getAnimatedSprite(key, speedMultiplier = null) {
-  const frames = animatedImages[key];
+  const resolvedKey = getAnimatedSpriteKey(key);
+  const frames = animatedImages[resolvedKey];
   if (!frames || frames.length === 0) {
-    return images[key];
+    return images[resolvedKey] ?? images[key];
   }
 
   const frameDuration =
-    speedMultiplier !== null
-      ? ANIMATION_FRAME_MS * speedMultiplier
-      : key === "marco"
-        ? ANIMATION_FRAME_MS * 2
-        : ANIMATION_FRAME_MS;
+      speedMultiplier !== null
+        ? ANIMATION_FRAME_MS * speedMultiplier
+        : resolvedKey === "marco"
+          ? ANIMATION_FRAME_MS * 2
+          : resolvedKey === "2marco"
+            ? ANIMATION_FRAME_MS * 2
+          : ANIMATION_FRAME_MS;
   const frameIndex = Math.floor(performance.now() / frameDuration) % frames.length;
-  return frames[frameIndex] ?? images[key];
+  return frames[frameIndex] ?? images[resolvedKey] ?? images[key];
+}
+
+function isPhase2Level(level = state.level) {
+  return level >= 4 && level <= 6;
+}
+
+function isPhase2AnimatedKey(key) {
+  return key === "vena" || key === "vodo" || key === "vinicio";
+}
+
+function getOrganicFrameSpriteKey() {
+  if (isPhase2Level()) {
+    if (animatedImages["2marco"]?.length) {
+      return "2marco";
+    }
+    if (animatedImages.vena?.length) {
+      return "vena";
+    }
+  }
+  return "marco";
+}
+
+function getOrganicFrameSpeedMultiplier(surface = "board") {
+  if (isPhase2Level()) {
+    return 2;
+  }
+
+  return surface === "ui" ? 1 : null;
+}
+
+function getLevelObjectiveBanner(level = state.level) {
+  if (isPhase2Level(level)) {
+    const entryCount = getEntryCountForLevel(level);
+    return entryCount === 1
+      ? "Conecta la vena con el Riñon"
+      : "Conecta las venas con el Riñon";
+  }
+
+  return "Conecta las tripas con el trasero";
+}
+
+function getCompletionBodyText(level, entryCount) {
+  if (isPhase2Level(level)) {
+    return entryCount === 1
+      ? "La vena quedo conectada. Continua para pasar al siguiente nivel."
+      : "Las venas quedaron conectadas. Continua para pasar al siguiente nivel.";
+  }
+
+  return entryCount === 1
+    ? "La tripa quedo conectada. Continua para pasar al siguiente nivel."
+    : "Las tripas quedaron conectadas. Continua para pasar al siguiente nivel.";
+}
+
+function getExitLabel(level = state.level) {
+  return isPhase2Level(level) ? "Riñon" : "Trasero";
+}
+
+function getAnimatedSpriteKey(key) {
+  if (!isPhase2Level()) {
+    return key;
+  }
+
+  const phase2Map = {
+    tubo: "vena",
+    codo: "vodo",
+    inicio: "vinicio",
+  };
+
+  const mapped = phase2Map[key];
+  if (!mapped) {
+    return key;
+  }
+
+  const frames = animatedImages[mapped];
+  return frames && frames.length > 0 ? mapped : key;
+}
+
+function getBoneVisualKey(key) {
+  if (!isPhase2Level()) {
+    return key;
+  }
+
+  const phase2Map = {
+    hueso1: "colesterol_1",
+    hueso2: "colesterol_2",
+    hueso3: "colesterol_3",
+  };
+
+  const mapped = phase2Map[key];
+  return mapped && images[mapped] ? mapped : key;
+}
+
+function getFoodVisualKey(key) {
+  return images[key] ? key : "comida1";
 }
 
 function directionToDelta(side) {
@@ -2981,7 +3166,14 @@ function oppositeSide(side) {
 }
 
 function randomFoodKey() {
-  const keys = ["comida1", "comida2", "comida3"];
+  let keys = ["comida1", "comida2", "comida3"];
+  if (isPhase2Level()) {
+    if (images.globulo_rojo && images.globulo_blanco) {
+      keys = ["globulo_rojo", "globulo_blanco"];
+    } else if (images.globulo_rojo) {
+      keys = ["globulo_rojo", "globulo_rojo"];
+    }
+  }
   return keys[Math.floor(Math.random() * keys.length)];
 }
 
@@ -3083,12 +3275,17 @@ function handleModalPrimary() {
 }
 
 function handleModalSecondary() {
+  if (state.modalMode === "failed") {
+    bootInterface({ preserveMenuMusic: state.currentMusicKey === "music0" });
+    return;
+  }
+
   loadLevel(state.level, { resetClock: true });
 }
 
 function handleModalTertiary() {
   if (state.modalMode === "paused" || state.modalMode === "failed") {
-    bootInterface();
+    bootInterface({ preserveMenuMusic: state.currentMusicKey === "music0" });
   }
 }
 

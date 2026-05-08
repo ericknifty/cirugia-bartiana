@@ -48,6 +48,18 @@ body {
   overflow: hidden;
 }
 
+.cabinet.phase-2 {
+  background:
+    linear-gradient(rgba(17, 114, 198, 0.14), rgba(17, 114, 198, 0.14)),
+    url("./bg2.png") center / cover no-repeat;
+}
+
+.cabinet.phase-3 {
+  background:
+    linear-gradient(rgba(17, 114, 198, 0.14), rgba(17, 114, 198, 0.14)),
+    url("./bg3.png") center / cover no-repeat;
+}
+
 .cabinet.menu-active #topBar,
 .cabinet.menu-active #playfieldWrap,
 .cabinet.menu-active #controlsBar {
@@ -495,6 +507,10 @@ body {
   text-align: center;
 }
 
+.modal-copy {
+  display: block;
+}
+
 .modal-title {
   margin: 0 0 10px;
   color: var(--accent-green);
@@ -520,6 +536,80 @@ body {
   gap: 10px;
 }
 
+.modal-overlay.mode-failed,
+.modal-overlay.mode-level-complete {
+  padding: 0;
+  background: transparent;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+.modal-overlay.mode-failed .modal-card,
+.modal-overlay.mode-level-complete .modal-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  pointer-events: none;
+}
+
+.modal-overlay.mode-failed .modal-card::before,
+.modal-overlay.mode-level-complete .modal-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.modal-overlay.mode-failed .modal-card::before {
+  background: rgba(7, 8, 12, 0.34);
+  animation: failurePulse 1.12s ease-in-out infinite alternate;
+}
+
+.modal-overlay.mode-level-complete .modal-card::before {
+  background:
+    radial-gradient(circle at 50% 44%, rgba(255, 238, 170, 0.18), rgba(255, 238, 170, 0) 48%),
+    rgba(255, 255, 255, 0.04);
+  animation: victoryPulse 1.12s ease-in-out infinite alternate;
+}
+
+.modal-overlay.mode-failed .modal-copy,
+.modal-overlay.mode-level-complete .modal-copy {
+  position: absolute;
+  left: 50%;
+  top: 118px;
+  transform: translateX(-50%);
+  width: min(calc(100% - 110px), 430px);
+  padding: 12px 18px 14px;
+  background: rgba(0, 0, 0, 0.52);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.modal-overlay.mode-failed .modal-title,
+.modal-overlay.mode-level-complete .modal-title {
+  margin: 0 0 10px;
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.modal-overlay.mode-failed .modal-actions,
+.modal-overlay.mode-level-complete .modal-actions {
+  position: absolute;
+  left: 50%;
+  bottom: 86px;
+  transform: translateX(-50%);
+  width: min(calc(100% - 44px), 520px);
+  pointer-events: auto;
+  gap: 14px;
+  z-index: 1;
+}
+
 .modal-button {
   min-width: 118px;
   border: 0;
@@ -532,6 +622,17 @@ body {
   box-shadow:
     inset 0 -4px 0 rgba(0, 0, 0, 0.22),
     0 6px 12px rgba(0, 0, 0, 0.2);
+}
+
+.modal-overlay.mode-failed .modal-button,
+.modal-overlay.mode-level-complete .modal-button {
+  min-width: 160px;
+  padding: 16px 20px;
+  font-size: 1.05rem;
+  border-radius: 16px;
+  box-shadow:
+    inset 0 -5px 0 rgba(0, 0, 0, 0.22),
+    0 8px 16px rgba(0, 0, 0, 0.22);
 }
 
 .modal-button.primary {
@@ -645,5 +746,25 @@ body {
   100% {
     opacity: 1;
     transform: translateX(-50%) translateY(0);
+  }
+}
+
+@keyframes failurePulse {
+  0% {
+    background: rgba(7, 8, 12, 0.24);
+  }
+
+  100% {
+    background: rgba(7, 8, 12, 0.58);
+  }
+}
+
+@keyframes victoryPulse {
+  0% {
+    opacity: 0.5;
+  }
+
+  100% {
+    opacity: 0.92;
   }
 }
