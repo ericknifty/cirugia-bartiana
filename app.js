@@ -2282,6 +2282,10 @@ function settleLooseFoods(excludedCell = null) {
         continue;
       }
 
+      if (excludedCell && excludedCell.col === col && excludedCell.row === row) {
+        continue;
+      }
+
       let targetRow = row;
       while (
         targetRow + 1 < ROWS &&
