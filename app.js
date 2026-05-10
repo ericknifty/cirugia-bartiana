@@ -25,36 +25,6 @@ const BONE_SAFE_ZONE = {
   rowStart: 0,
   rowEnd: 5,
 };
-const BOSS_LEVEL = 3;
-const BOSS1_WIDTH = 5;
-const BOSS1_HEIGHT = 4;
-const BOSS1_OCCUPIED_CELLS = [
-  { x: 2, y: 0 },
-  { x: 3, y: 0 },
-  { x: 4, y: 0 },
-  { x: 2, y: 1 },
-  { x: 3, y: 1 },
-  { x: 4, y: 1 },
-  { x: 0, y: 2 },
-  { x: 1, y: 2 },
-  { x: 2, y: 2 },
-  { x: 3, y: 2 },
-  { x: 4, y: 2 },
-  { x: 1, y: 3 },
-  { x: 2, y: 3 },
-  { x: 3, y: 3 },
-  { x: 4, y: 3 },
-];
-const BOSS1_PORTS = {
-  upper: { x: 2, y: 0, side: "up" },
-  lower: { x: 0, y: 2, side: "down" },
-};
-const BOSS1_ENTRY_CANDIDATES = [
-  { side: "left", col: 0, row: 2 },
-  { side: "left", col: 0, row: 3 },
-  { side: "right", col: COLS - 1, row: 2 },
-  { side: "right", col: COLS - 1, row: 3 },
-];
 const BOSS1_SPAWN_ZONE = {
   colStart: 1,
   colEnd: 3,
@@ -62,6 +32,108 @@ const BOSS1_SPAWN_ZONE = {
   rowEnd: 8,
 };
 const BOSS_FLASH_MS = 220;
+const BOSS_DEFS = {
+  3: {
+    id: "boss1",
+    width: 5,
+    height: 4,
+    occupiedCells: [
+      { x: 2, y: 0 },
+      { x: 3, y: 0 },
+      { x: 4, y: 0 },
+      { x: 2, y: 1 },
+      { x: 3, y: 1 },
+      { x: 4, y: 1 },
+      { x: 0, y: 2 },
+      { x: 1, y: 2 },
+      { x: 2, y: 2 },
+      { x: 3, y: 2 },
+      { x: 4, y: 2 },
+      { x: 1, y: 3 },
+      { x: 2, y: 3 },
+      { x: 3, y: 3 },
+      { x: 4, y: 3 },
+    ],
+    ports: {
+      upper: { x: 2, y: 0, side: "up" },
+      lower: { x: 0, y: 2, side: "down" },
+    },
+    entryPortKeys: ["upper"],
+    exitPortKeys: ["lower"],
+    entryGroups: [[
+      { side: "left", col: 0, row: 2 },
+      { side: "left", col: 0, row: 3 },
+      { side: "right", col: COLS - 1, row: 2 },
+      { side: "right", col: COLS - 1, row: 3 },
+    ]],
+    spawnZone: BOSS1_SPAWN_ZONE,
+    dullKey: "Aboss1",
+    vividKey: "boss1",
+    flashKey: "Lboss1",
+    slowSpeedMultiplier: 2,
+    normalSpeedAtConnections: 2,
+    winSpeedMultiplier: 1,
+    objectiveText: "Conecta el estomago con el trasero",
+    completionText: "El estomago quedo conectado. Continua para pasar al siguiente nivel.",
+  },
+  6: {
+    id: "boss2",
+    width: 4,
+    height: 6,
+    occupiedCells: [
+      { x: 1, y: 0 },
+      { x: 2, y: 0 },
+      { x: 0, y: 1 },
+      { x: 1, y: 1 },
+      { x: 2, y: 1 },
+      { x: 3, y: 1 },
+      { x: 0, y: 2 },
+      { x: 1, y: 2 },
+      { x: 2, y: 2 },
+      { x: 3, y: 2 },
+      { x: 0, y: 3 },
+      { x: 1, y: 3 },
+      { x: 2, y: 3 },
+      { x: 3, y: 3 },
+      { x: 0, y: 4 },
+      { x: 1, y: 4 },
+      { x: 2, y: 4 },
+      { x: 3, y: 4 },
+      { x: 0, y: 5 },
+      { x: 1, y: 5 },
+      { x: 2, y: 5 },
+      { x: 3, y: 5 },
+    ],
+    ports: {
+      upperLeft: { x: 1, y: 0, side: "left" },
+      upperRight: { x: 2, y: 0, side: "right" },
+      lower: { x: 1, y: 5, side: "down" },
+    },
+    entryPortKeys: ["upperLeft", "upperRight"],
+    exitPortKeys: ["lower"],
+    entryGroups: [
+      [
+        { side: "left", col: 0, row: 3 },
+        { side: "left", col: 0, row: 4 },
+        { side: "left", col: 0, row: 5 },
+      ],
+      [
+        { side: "right", col: COLS - 1, row: 3 },
+        { side: "right", col: COLS - 1, row: 4 },
+        { side: "right", col: COLS - 1, row: 5 },
+      ],
+    ],
+    spawnZone: BOSS1_SPAWN_ZONE,
+    dullKey: "Aboss2",
+    vividKey: "boss2",
+    flashKey: "Lboss2",
+    slowSpeedMultiplier: 2,
+    normalSpeedAtConnections: 2,
+    winSpeedMultiplier: 0.55,
+    objectiveText: "Conecta el corazon con las venas y el Riñon",
+    completionText: "El corazon quedo conectado. Continua para pasar al siguiente nivel.",
+  },
+};
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -193,6 +265,24 @@ const optionalAnimatedSpritePaths = {
     "./Lboss1_f02.png",
     "./Lboss1_f03.png",
     "./Lboss1_f04.png",
+  ],
+  boss2: [
+    "./boss2_f01.png",
+    "./boss2_f02.png",
+    "./boss2_f03.png",
+    "./boss2_f04.png",
+  ],
+  Aboss2: [
+    "./Aboss2_f01.png",
+    "./Aboss2_f02.png",
+    "./Aboss2_f03.png",
+    "./Aboss2_f04.png",
+  ],
+  Lboss2: [
+    "./Lboss2_f01.png",
+    "./Lboss2_f02.png",
+    "./Lboss2_f03.png",
+    "./Lboss2_f04.png",
   ],
 };
 
@@ -763,6 +853,14 @@ function loadLevel(level, options = {}) {
 }
 
 function generateBones() {
+  if (state.level === 6) {
+    return generateLevel6Bones();
+  }
+
+  return generateDefaultBones();
+}
+
+function generateDefaultBones() {
   const bones = [];
   let credits = getBoneCredits(state.level);
   let attempts = 0;
@@ -824,6 +922,76 @@ function generateBones() {
   return bones;
 }
 
+function generateLevel6Bones() {
+  const bones = [];
+  let credits = getBoneCredits(state.level);
+  let attempts = 0;
+  let nextBoneId = 1;
+  const boss = state.boss;
+  const minRow = Math.max(2, (boss?.row ?? 4) - 1);
+  const preferredLowerStartRow = Math.min(
+    ROWS - 2,
+    (boss?.row ?? 4) + Math.max(2, Math.floor((boss?.height ?? 6) / 2))
+  );
+
+  while (credits > 0 && attempts < 420) {
+    attempts += 1;
+
+    const affordable = boneTemplates.filter((template) => {
+      if (template.cost > credits) {
+        return false;
+      }
+      return true;
+    });
+    if (affordable.length === 0) {
+      break;
+    }
+
+    const template = affordable[Math.floor(Math.random() * affordable.length)];
+    const rotation = template.rotations[Math.floor(Math.random() * template.rotations.length)];
+    const horizontal = rotation % 180 === 0;
+    const minCol = 0;
+    const maxCol = horizontal ? COLS - template.span : COLS - 1;
+    const rowFloor = minRow;
+    const maxRow = horizontal ? ROWS - 2 : ROWS - 1 - (template.span - 1);
+
+    if (maxCol < minCol || maxRow < rowFloor) {
+      continue;
+    }
+
+    const col = minCol + Math.floor(Math.random() * (maxCol - minCol + 1));
+    const row = pickLevel6BoneRow(rowFloor, maxRow, preferredLowerStartRow);
+    const candidate = {
+      type: "bone",
+      boneId: nextBoneId,
+      key: template.key,
+      span: template.span,
+      rotation,
+      col,
+      row,
+    };
+
+    if (canPlaceLevel6Bone(candidate, bones, minRow)) {
+      bones.push(candidate);
+      nextBoneId += 1;
+      credits -= template.cost;
+    }
+  }
+
+  return bones;
+}
+
+function pickLevel6BoneRow(minRow, maxRow, preferredLowerStartRow) {
+  const lowerMin = Math.max(minRow, preferredLowerStartRow);
+  const useLowerBand = lowerMin <= maxRow && Math.random() < 0.68;
+
+  if (useLowerBand) {
+    return pickLowerBiasedRow(lowerMin, maxRow);
+  }
+
+  return pickLowerBiasedRow(minRow, maxRow);
+}
+
 function pickLowerBiasedRow(minRow, maxRow) {
   const t = 1 - Math.pow(Math.random(), 1.8);
   return minRow + Math.floor(t * (maxRow - minRow + 1));
@@ -862,6 +1030,66 @@ function canPlaceBone(candidate, bones) {
   return true;
 }
 
+function canPlaceLevel6Bone(candidate, bones, minRow) {
+  const cells = getActorCells(candidate);
+  const occupiedByRow = new Map();
+
+  for (const cell of cells) {
+    if (!isInside(cell.col, cell.row)) {
+      return false;
+    }
+
+    if (cell.row < minRow || cell.row === ROWS - 1) {
+      return false;
+    }
+
+    if (isBossOccupied(cell.col, cell.row)) {
+      return false;
+    }
+
+    for (const bone of bones) {
+      const otherCells = getActorCells(bone);
+      for (const otherCell of otherCells) {
+        if (otherCell.col === cell.col && otherCell.row === cell.row) {
+          return false;
+        }
+      }
+    }
+
+    occupiedByRow.set(cell.row, (occupiedByRow.get(cell.row) ?? 0) + 1);
+  }
+
+  for (const [row, count] of occupiedByRow.entries()) {
+    if (getLevel6OccupiedCountForRow(row, bones) + count > 8) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function getLevel6OccupiedCountForRow(row, bones) {
+  let count = 0;
+
+  if (state.boss) {
+    for (const cell of getBossOccupiedCells(state.boss)) {
+      if (cell.row === row) {
+        count += 1;
+      }
+    }
+  }
+
+  for (const bone of bones) {
+    for (const cell of getActorCells(bone)) {
+      if (cell.row === row) {
+        count += 1;
+      }
+    }
+  }
+
+  return count;
+}
+
 function isInBoneSafeZone(col, row) {
   return (
     col >= BONE_SAFE_ZONE.colStart &&
@@ -876,33 +1104,45 @@ function getBoneCredits(level) {
 }
 
 function getEntryCountForLevel(level) {
-  if (isBossLevel(level)) {
-    return 1;
+  const bossDef = getBossDefinition(level);
+  if (bossDef) {
+    return bossDef.entryPortKeys.length;
   }
 
   return ((level - 1) % 3) + 1;
 }
 
 function isBossLevel(level = state.level) {
-  return level === BOSS_LEVEL;
+  return Boolean(getBossDefinition(level));
+}
+
+function getBossDefinition(level = state.level, boss = state.boss) {
+  if (boss?.level && BOSS_DEFS[boss.level]) {
+    return BOSS_DEFS[boss.level];
+  }
+
+  return BOSS_DEFS[level] ?? null;
 }
 
 function generateLevelBoss(level) {
-  if (!isBossLevel(level)) {
+  const bossDef = getBossDefinition(level);
+  if (!bossDef) {
     return null;
   }
 
   const candidates = [];
-  for (let row = BOSS1_SPAWN_ZONE.rowStart; row <= BOSS1_SPAWN_ZONE.rowEnd; row += 1) {
-    for (let col = BOSS1_SPAWN_ZONE.colStart; col <= BOSS1_SPAWN_ZONE.colEnd; col += 1) {
+  for (let row = bossDef.spawnZone.rowStart; row <= bossDef.spawnZone.rowEnd; row += 1) {
+    for (let col = bossDef.spawnZone.colStart; col <= bossDef.spawnZone.colEnd; col += 1) {
       candidates.push({
-        kind: "boss1",
-        dullKey: "Aboss1",
-        vividKey: "boss1",
+        level,
+        id: bossDef.id,
+        dullKey: bossDef.dullKey,
+        vividKey: bossDef.vividKey,
+        flashKey: bossDef.flashKey,
         col,
         row,
-        width: BOSS1_WIDTH,
-        height: BOSS1_HEIGHT,
+        width: bossDef.width,
+        height: bossDef.height,
       });
     }
   }
@@ -921,9 +1161,12 @@ function getEntryBand(level) {
 }
 
 function generateLevelEntries(level) {
-  if (isBossLevel(level)) {
-    const candidates = BOSS1_ENTRY_CANDIDATES.map((entry) => ({ ...entry }));
-    return [candidates[Math.floor(Math.random() * candidates.length)]];
+  const bossDef = getBossDefinition(level);
+  if (bossDef) {
+    return bossDef.entryGroups.map((group) => {
+      const candidates = group.map((entry) => ({ ...entry }));
+      return candidates[Math.floor(Math.random() * candidates.length)];
+    });
   }
 
   const band = getEntryBand(level);
@@ -2492,7 +2735,7 @@ function findConnectedPathFromEntry(entry) {
 function checkLevelCompletion() {
   if (isBossLevel() && state.boss) {
     const bossState = getBossConnectionState();
-    if (!bossState || !bossState.upperConnected || !bossState.lowerConnected) {
+    if (!bossState || bossState.connectedCount < bossState.requiredConnections) {
       return false;
     }
 
@@ -2505,7 +2748,7 @@ function checkLevelCompletion() {
     showModal(
       "level-complete",
       `Nivel ${state.level} Terminado`,
-      getCompletionBodyText(state.level, 1),
+      getCompletionBodyText(state.level, state.entries.length),
       "Siguiente Nivel",
       "Reiniciar"
     );
@@ -3279,11 +3522,12 @@ function getAnimatedSprite(key, speedMultiplier = null) {
 }
 
 function getBossOccupiedCells(boss = state.boss) {
-  if (!boss) {
+  const bossDef = getBossDefinition(boss?.level, boss);
+  if (!boss || !bossDef) {
     return [];
   }
 
-  return BOSS1_OCCUPIED_CELLS.map((cell) => ({
+  return bossDef.occupiedCells.map((cell) => ({
     col: boss.col + cell.x,
     row: boss.row + cell.y,
     localX: cell.x,
@@ -3292,13 +3536,14 @@ function getBossOccupiedCells(boss = state.boss) {
 }
 
 function getBossCellInfo(col, row, boss = state.boss) {
-  if (!boss) {
+  const bossDef = getBossDefinition(boss?.level, boss);
+  if (!boss || !bossDef) {
     return null;
   }
 
   const localX = col - boss.col;
   const localY = row - boss.row;
-  const occupied = BOSS1_OCCUPIED_CELLS.some((cell) => cell.x === localX && cell.y === localY);
+  const occupied = bossDef.occupiedCells.some((cell) => cell.x === localX && cell.y === localY);
   if (!occupied) {
     return null;
   }
@@ -3317,7 +3562,8 @@ function isBossOccupied(col, row, boss = state.boss) {
 }
 
 function getBossPortAbsolute(boss, portKey) {
-  const port = BOSS1_PORTS[portKey];
+  const bossDef = getBossDefinition(boss?.level, boss);
+  const port = bossDef?.ports?.[portKey];
   if (!boss || !port) {
     return null;
   }
@@ -3336,7 +3582,8 @@ function canBossAbsorbFromSide(col, row, entrySide, boss = state.boss) {
     return false;
   }
 
-  return Object.values(BOSS1_PORTS).some(
+  const bossDef = getBossDefinition(boss?.level, boss);
+  return Object.values(bossDef?.ports ?? {}).some(
     (port) =>
       bossCell.localX === port.x &&
       bossCell.localY === port.y &&
@@ -3484,12 +3731,15 @@ function findConnectedPathFromBossPortToExit(portKey, boss = state.boss) {
 }
 
 function getBossConnectionState(boss = state.boss) {
-  if (!boss) {
+  const bossDef = getBossDefinition(boss?.level, boss);
+  if (!boss || !bossDef) {
     return null;
   }
 
-  const upperPath = state.entries[0] ? findConnectedPathFromEntryToBossPort(state.entries[0], "upper", boss) : null;
-  const lowerPath = findConnectedPathFromBossPortToExit("lower", boss);
+  const entryPaths = bossDef.entryPortKeys.map((portKey, index) =>
+    state.entries[index] ? findConnectedPathFromEntryToBossPort(state.entries[index], portKey, boss) : null
+  );
+  const exitPaths = bossDef.exitPortKeys.map((portKey) => findConnectedPathFromBossPortToExit(portKey, boss));
   const highlighted = [];
   const seen = new Set();
 
@@ -3501,7 +3751,7 @@ function getBossConnectionState(boss = state.boss) {
     }
   }
 
-  for (const path of [upperPath, lowerPath]) {
+  for (const path of [...entryPaths, ...exitPaths]) {
     if (!path) {
       continue;
     }
@@ -3515,21 +3765,29 @@ function getBossConnectionState(boss = state.boss) {
   }
 
   return {
-    upperConnected: Boolean(upperPath),
-    lowerConnected: Boolean(lowerPath),
-    connectedCount: Number(Boolean(upperPath)) + Number(Boolean(lowerPath)),
+    connectedCount: [...entryPaths, ...exitPaths].filter(Boolean).length,
+    requiredConnections: bossDef.entryPortKeys.length + bossDef.exitPortKeys.length,
+    entryPaths,
+    exitPaths,
     highlighted,
   };
 }
 
 function drawBoss() {
-  if (!state.boss) {
+  const bossDef = getBossDefinition();
+  if (!state.boss || !bossDef) {
     return;
   }
 
   const bossState = getBossConnectionState();
-  const vivid = bossState?.connectedCount > 0;
-  const speedMultiplier = bossState?.connectedCount === 2 ? 1 : 2;
+  const connectedCount = bossState?.connectedCount ?? 0;
+  const vivid = connectedCount > 0;
+  let speedMultiplier = bossDef.slowSpeedMultiplier ?? 2;
+  if (connectedCount >= bossDef.requiredConnections) {
+    speedMultiplier = bossDef.winSpeedMultiplier ?? 1;
+  } else if (connectedCount >= (bossDef.normalSpeedAtConnections ?? bossDef.requiredConnections)) {
+    speedMultiplier = 1;
+  }
   const spriteKey = vivid ? state.boss.vividKey : state.boss.dullKey;
   const image = getAnimatedSprite(spriteKey, speedMultiplier);
   if (!image) {
@@ -3544,7 +3802,7 @@ function drawBoss() {
   ctx.save();
   ctx.drawImage(image, drawX, drawY, drawWidth, drawHeight);
   if (state.bossFlashMs > 0) {
-    const flashImage = getAnimatedSprite("Lboss1", speedMultiplier);
+    const flashImage = getAnimatedSprite(state.boss.flashKey, speedMultiplier);
     if (flashImage) {
       ctx.globalAlpha = 0.2 + 0.6 * (state.bossFlashMs / BOSS_FLASH_MS);
       ctx.drawImage(flashImage, drawX, drawY, drawWidth, drawHeight);
@@ -3588,8 +3846,9 @@ function getOrganicFrameSpeedMultiplier(surface = "board") {
 }
 
 function getLevelObjectiveBanner(level = state.level) {
-  if (isBossLevel(level)) {
-    return "Conecta el estomago con el trasero";
+  const bossDef = getBossDefinition(level);
+  if (bossDef) {
+    return bossDef.objectiveText;
   }
 
   if (isPhase2Level(level)) {
@@ -3603,8 +3862,9 @@ function getLevelObjectiveBanner(level = state.level) {
 }
 
 function getCompletionBodyText(level, entryCount) {
-  if (isBossLevel(level)) {
-    return "El estomago quedo conectado. Continua para pasar al siguiente nivel.";
+  const bossDef = getBossDefinition(level);
+  if (bossDef) {
+    return bossDef.completionText;
   }
 
   if (isPhase2Level(level)) {
