@@ -194,6 +194,7 @@ const optionalImagePaths = {
   colesterol_3: "./colesterol_3.png",
   globulo_rojo: "./globulo_rojo.png",
   globulo_blanco: "./globulo_blanco.png",
+  energy: "./energy.png",
 };
 
 const animatedSpritePaths = {
@@ -247,6 +248,36 @@ const optionalAnimatedSpritePaths = {
     "./vinicio_f02.png",
     "./vinicio_f03.png",
     "./vinicio_f04.png",
+  ],
+  "3tubo": [
+    "./3tubo_f01.png",
+    "./3tubo_f02.png",
+    "./3tubo_f03.png",
+    "./3tubo_f04.png",
+  ],
+  "3codo": [
+    "./3codo_f01.png",
+    "./3codo_f02.png",
+    "./3codo_f03.png",
+    "./3codo_f04.png",
+  ],
+  "3inicio": [
+    "./3inicio_f01.png",
+    "./3inicio_f02.png",
+    "./3inicio_f03.png",
+    "./3inicio_f04.png",
+  ],
+  "1tumor": [
+    "./1tumor_f01.png",
+    "./1tumor_f02.png",
+    "./1tumor_f03.png",
+    "./1tumor_f04.png",
+  ],
+  "2tumor": [
+    "./2tumor_f01.png",
+    "./2tumor_f02.png",
+    "./2tumor_f03.png",
+    "./2tumor_f04.png",
   ],
   boss1: [
     "./boss1_f01.png",
@@ -306,7 +337,9 @@ const soundPaths = {
 
 const PROFILE_STORAGE_KEY = "cirugia-bartiana-profile";
 const AUDIO_MUTED_STORAGE_KEY = "cirugia-bartiana-audio-muted";
-const MAX_SELECTABLE_LEVEL = 9;
+const MAX_SELECTABLE_LEVEL = 10;
+const MAX_VISIBLE_LEVEL = 9;
+const TUMOR_GROW_MS = 420;
 
 const images = {};
 const animatedImages = {
@@ -415,6 +448,10 @@ const boneTemplates = [
   { key: "hueso1", span: 1, rotations: [0], cost: 1 },
   { key: "hueso2", span: 2, rotations: [0, 90], cost: 2 },
   { key: "hueso3", span: 3, rotations: [0, 90], cost: 3 },
+];
+
+const tumorTemplates = [
+  { key: "tumor_1", span: 1, width: 1, height: 1, rotations: [0], cost: 1 },
 ];
 
 const board = createBoard();
@@ -689,7 +726,7 @@ function renderLevelGrid() {
   const nameReady = state.profile.name.length > 0;
   levelGrid.innerHTML = "";
 
-  for (let level = 1; level <= MAX_SELECTABLE_LEVEL; level += 1) {
+  for (let level = 1; level <= MAX_VISIBLE_LEVEL; level += 1) {
     const button = document.createElement("button");
     const tier = level <= 3 ? "tier-1" : level <= 6 ? "tier-2" : "tier-3";
     const unlocked = nameReady && level <= state.profile.unlockedLevel;
@@ -829,7 +866,7 @@ function loadLevel(level, options = {}) {
   state.levelComplete = false;
   state.failed = false;
   state.nextPieceId = 1;
-  state.nextEntity = drawRandomSpawnEntity(null);
+  state.nextEntity = null;
   state.lastSpawnType = "piece";
   state.savedPiece = null;
   state.canSavePiece = true;
@@ -847,6 +884,9 @@ function loadLevel(level, options = {}) {
   state.bannerMs = 1800;
   state.modalMode = null;
   markStaticActors(state.bones);
+  mergeTumorBlocks();
+  state.boneCreditsAvailable = getRemainingBoneCreditsForLevel(level);
+  state.nextEntity = drawRandomSpawnEntity(null);
   hideModal();
   syncPauseButton();
   syncHud();
@@ -862,23 +902,23 @@ function generateBones() {
 
 function generateDefaultBones() {
   const bones = [];
-  let credits = getBoneCredits(state.level);
+  let credits = getInitialBoneCredits(state.level);
   let attempts = 0;
   let nextBoneId = 1;
 
   while (credits > 0 && attempts < 260) {
     attempts += 1;
 
-    const affordable = boneTemplates.filter((template) => {
+    const affordable = getObstacleTemplatesForLevel(state.level).filter((template) => {
       if (template.cost > credits) {
         return false;
       }
 
-      if (state.level < 3 && template.key !== "hueso1") {
+      if (!isPhase3Level() && state.level < 3 && template.key !== "hueso1") {
         return false;
       }
 
-      if (state.level >= 3 && state.level < 6 && template.key === "hueso3") {
+      if (!isPhase3Level() && state.level >= 3 && state.level < 6 && template.key === "hueso3") {
         return false;
       }
 
@@ -890,11 +930,13 @@ function generateDefaultBones() {
 
     const template = affordable[Math.floor(Math.random() * affordable.length)];
     const rotation = template.rotations[Math.floor(Math.random() * template.rotations.length)];
+    const widthCells = getObstacleWidth(template, rotation);
+    const heightCells = getObstacleHeight(template, rotation);
     const horizontal = rotation % 180 === 0;
     const minCol = 0;
-    const maxCol = horizontal ? COLS - template.span : COLS - 1;
+    const maxCol = COLS - widthCells;
     const minRow = 2;
-    const maxRow = horizontal ? ROWS - 2 : ROWS - 1 - (template.span - 1);
+    const maxRow = ROWS - 1 - heightCells;
 
     if (maxCol < minCol || maxRow < minRow) {
       continue;
@@ -907,6 +949,9 @@ function generateDefaultBones() {
       boneId: nextBoneId,
       key: template.key,
       span: template.span,
+      width: template.width,
+      height: template.height,
+      animOffsetMs: getInitialObstacleAnimationOffset(template.key),
       rotation,
       col,
       row,
@@ -937,7 +982,7 @@ function generateLevel6Bones() {
   while (credits > 0 && attempts < 420) {
     attempts += 1;
 
-    const affordable = boneTemplates.filter((template) => {
+    const affordable = getObstacleTemplatesForLevel(state.level).filter((template) => {
       if (template.cost > credits) {
         return false;
       }
@@ -949,11 +994,13 @@ function generateLevel6Bones() {
 
     const template = affordable[Math.floor(Math.random() * affordable.length)];
     const rotation = template.rotations[Math.floor(Math.random() * template.rotations.length)];
+    const widthCells = getObstacleWidth(template, rotation);
+    const heightCells = getObstacleHeight(template, rotation);
     const horizontal = rotation % 180 === 0;
     const minCol = 0;
-    const maxCol = horizontal ? COLS - template.span : COLS - 1;
+    const maxCol = COLS - widthCells;
     const rowFloor = minRow;
-    const maxRow = horizontal ? ROWS - 2 : ROWS - 1 - (template.span - 1);
+    const maxRow = ROWS - heightCells;
 
     if (maxCol < minCol || maxRow < rowFloor) {
       continue;
@@ -966,6 +1013,9 @@ function generateLevel6Bones() {
       boneId: nextBoneId,
       key: template.key,
       span: template.span,
+      width: template.width,
+      height: template.height,
+      animOffsetMs: getInitialObstacleAnimationOffset(template.key),
       rotation,
       col,
       row,
@@ -1100,7 +1150,35 @@ function isInBoneSafeZone(col, row) {
 }
 
 function getBoneCredits(level) {
-  return 10 + (level - 1) * 4;
+  const baseCredits = 10 + (level - 1) * 4;
+  return isPhase3Level(level) ? Math.max(0, baseCredits - 10) : baseCredits;
+}
+
+function getInitialBoneCredits(level) {
+  const phase3InitialCredits = {
+    7: 6,
+    8: 9,
+    9: 15,
+  };
+
+  return phase3InitialCredits[level] ?? getBoneCredits(level);
+}
+
+function getRemainingBoneCreditsForLevel(level) {
+  if (!isPhase3Level(level)) {
+    return 0;
+  }
+
+  const usedCredits = state.bones.reduce((sum, actor) => sum + getObstacleCost(actor), 0);
+  return Math.max(0, getBoneCredits(level) - usedCredits);
+}
+
+function getObstacleCost(obstacle) {
+  if (isTumorKey(obstacle.key)) {
+    return obstacle.span ?? getObstacleWidth(obstacle) * getObstacleHeight(obstacle);
+  }
+
+  return obstacle.span ?? 1;
 }
 
 function getEntryCountForLevel(level) {
@@ -1236,6 +1314,9 @@ function markStaticActors(actors) {
         key: actor.key,
         rotation: actor.rotation,
         span: actor.span,
+        width: actor.width,
+        height: actor.height,
+        animOffsetMs: actor.animOffsetMs,
         anchorCol: actor.col,
         anchorRow: actor.row,
       };
@@ -1243,7 +1324,44 @@ function markStaticActors(actors) {
   }
 }
 
+function getObstacleTemplatesForLevel(level = state.level) {
+  return isPhase3Level(level) ? tumorTemplates : boneTemplates;
+}
+
+function getObstacleWidth(obstacle, rotation = obstacle.rotation ?? 0) {
+  if (obstacle.width && obstacle.height) {
+    return rotation % 180 === 0 ? obstacle.width : obstacle.height;
+  }
+
+  const span = obstacle.span ?? 1;
+  return rotation % 180 === 0 ? span : 1;
+}
+
+function getObstacleHeight(obstacle, rotation = obstacle.rotation ?? 0) {
+  if (obstacle.width && obstacle.height) {
+    return rotation % 180 === 0 ? obstacle.height : obstacle.width;
+  }
+
+  const span = obstacle.span ?? 1;
+  return rotation % 180 === 0 ? 1 : span;
+}
+
 function getActorCells(actor) {
+  if (actor.width && actor.height) {
+    const cells = [];
+    const width = getObstacleWidth(actor);
+    const height = getObstacleHeight(actor);
+    for (let rowOffset = 0; rowOffset < height; rowOffset += 1) {
+      for (let colOffset = 0; colOffset < width; colOffset += 1) {
+        cells.push({
+          col: actor.col + colOffset,
+          row: actor.row + rowOffset,
+        });
+      }
+    }
+    return cells;
+  }
+
   if (actor.span === 1) {
     return [{ col: actor.col, row: actor.row }];
   }
@@ -1263,6 +1381,22 @@ function getActorCells(actor) {
 
 function getPieceCells(piece, col, row, rotationIndex) {
   if (piece.actorType === "bone") {
+    if (piece.width && piece.height) {
+      const rotation = rotationIndex % 2 === 1 ? 90 : 0;
+      const width = getObstacleWidth(piece, rotation);
+      const height = getObstacleHeight(piece, rotation);
+      const cells = [];
+      for (let rowOffset = 0; rowOffset < height; rowOffset += 1) {
+        for (let colOffset = 0; colOffset < width; colOffset += 1) {
+          cells.push({
+            col: col + colOffset,
+            row: row + rowOffset,
+          });
+        }
+      }
+      return cells;
+    }
+
     const span = piece.span ?? 1;
     const vertical = rotationIndex % 2 === 1;
     const cells = [];
@@ -1485,7 +1619,13 @@ function spawnPiece(template = drawRandomPieceTemplate()) {
 }
 
 function spawnBone(template) {
-  const widthCells = template.rotationIndex % 2 === 1 ? 1 : template.span;
+  if (isPhase3Level() && template.key === "tumor_1") {
+    spawnGrowingTumor(template);
+    return;
+  }
+
+  const rotation = template.rotationIndex % 2 === 1 ? 90 : 0;
+  const widthCells = getObstacleWidth(template, rotation);
   const candidateCols = [];
   for (let col = 0; col <= COLS - widthCells; col += 1) {
     if (
@@ -1520,6 +1660,54 @@ function spawnBone(template) {
   }
 
   state.boneCreditsAvailable = Math.max(0, state.boneCreditsAvailable - template.cost);
+}
+
+function spawnGrowingTumor(template) {
+  const candidates = [];
+  const rotationIndex = template.rotationIndex ?? 0;
+  const rotation = rotationIndex % 2 === 1 ? 90 : 0;
+  const widthCells = getObstacleWidth(template, rotation);
+
+  for (let col = 0; col <= COLS - widthCells; col += 1) {
+    const landingRow = findLandingRowForPiece(
+      { ...template, actorType: "bone" },
+      col,
+      rotationIndex
+    );
+    if (landingRow !== null) {
+      candidates.push({ col, row: landingRow });
+    }
+  }
+
+  if (candidates.length === 0) {
+    triggerFailure("No hay espacio para colocar mas piezas.");
+    return;
+  }
+
+  const landing = candidates[Math.floor(Math.random() * candidates.length)];
+    state.activePiece = {
+    ...template,
+    actorType: "bone",
+    col: landing.col,
+    row: landing.row,
+    animOffsetMs: template.animOffsetMs ?? getInitialObstacleAnimationOffset(template.key),
+    growMs: 0,
+    growDuration: TUMOR_GROW_MS,
+  };
+  state.canSavePiece = false;
+  state.boneCreditsAvailable = Math.max(0, state.boneCreditsAvailable - template.cost);
+}
+
+function findLandingRowForPiece(piece, col, rotationIndex) {
+  if (!canPlacePiece(piece, col, 0, rotationIndex)) {
+    return null;
+  }
+
+  let row = 0;
+  while (canPlacePiece(piece, col, row + 1, rotationIndex)) {
+    row += 1;
+  }
+  return row;
 }
 
 function drawRandomPieceTemplate() {
@@ -1628,14 +1816,14 @@ function drawRandomSpawnEntity(previousType) {
 }
 
 function drawRandomBoneEntity() {
-  const affordable = boneTemplates.filter((template) => {
+  const affordable = getObstacleTemplatesForLevel(state.level).filter((template) => {
     if (template.cost > state.boneCreditsAvailable) {
       return false;
     }
-    if (state.level < 3 && template.key !== "hueso1") {
+    if (!isPhase3Level() && state.level < 3 && template.key !== "hueso1") {
       return false;
     }
-    if (state.level >= 3 && state.level < 6 && template.key === "hueso3") {
+    if (!isPhase3Level() && state.level >= 3 && state.level < 6 && template.key === "hueso3") {
       return false;
     }
     return true;
@@ -1653,6 +1841,9 @@ function drawRandomBoneEntity() {
       actorType: "bone",
       key: template.key,
       span: template.span,
+      width: template.width,
+      height: template.height,
+      animOffsetMs: getInitialObstacleAnimationOffset(template.key),
       rotation,
       rotationIndex: rotation % 180 === 0 ? 0 : 1,
       maxRotation: template.rotations.length,
@@ -1713,6 +1904,14 @@ function frame(timestamp) {
       spawnNextEntity();
     }
 
+    if (updateActiveTumorGrowth(deltaMs)) {
+      timerValue.textContent = formatElapsedTime(state.elapsedMs);
+      render();
+      renderFrontUi();
+      requestAnimationFrame(frame);
+      return;
+    }
+
     if (!state.lastDropAt) {
       state.lastDropAt = timestamp;
     }
@@ -1743,8 +1942,29 @@ function frame(timestamp) {
   requestAnimationFrame(frame);
 }
 
+function updateActiveTumorGrowth(deltaMs) {
+  if (!state.activePiece?.growDuration) {
+    return false;
+  }
+
+  state.activePiece.growMs = Math.min(
+    state.activePiece.growDuration,
+    (state.activePiece.growMs ?? 0) + deltaMs
+  );
+
+  if (state.activePiece.growMs >= state.activePiece.growDuration) {
+    const completedLevel = lockPiece();
+    state.activePiece = null;
+    if (!completedLevel) {
+      spawnNextEntity();
+    }
+  }
+
+  return true;
+}
+
   function dropPiece() {
-  if (!state.activePiece || state.paused || state.levelComplete) {
+  if (!state.activePiece || state.paused || state.levelComplete || state.activePiece.growDuration) {
     return;
   }
 
@@ -1789,7 +2009,9 @@ function frame(timestamp) {
 function lockPiece() {
   if (state.activePiece.actorType === "bone") {
     lockBone();
+    mergeTumorBlocks();
     clearCompletedRows();
+    mergeTumorBlocks();
     return checkLevelCompletion();
   }
 
@@ -1822,11 +2044,17 @@ function lockBone() {
   const boneId = state.nextBoneId;
   const span = state.activePiece.span ?? 1;
   const key = state.activePiece.key;
+  const width = state.activePiece.width;
+  const height = state.activePiece.height;
+  const animOffsetMs = state.activePiece.animOffsetMs;
   const actor = {
     type: "bone",
     boneId,
     key,
     span,
+    width,
+    height,
+    animOffsetMs,
     rotation,
     col: state.activePiece.col,
     row: state.activePiece.row,
@@ -1839,6 +2067,9 @@ function lockBone() {
       key,
       rotation,
       span,
+      width,
+      height,
+      animOffsetMs,
       anchorCol: actor.col,
       anchorRow: actor.row,
     };
@@ -1943,6 +2174,89 @@ function spawnNextEntityIfIdle() {
   }
 }
 
+function mergeTumorBlocks() {
+  if (!isPhase3Level()) {
+    return;
+  }
+
+  let merged = false;
+  for (let row = 0; row < ROWS - 1; row += 1) {
+    for (let col = 0; col < COLS - 1; col += 1) {
+      const cells = [
+        { col, row },
+        { col: col + 1, row },
+        { col, row: row + 1 },
+        { col: col + 1, row: row + 1 },
+      ];
+
+      if (!cells.every((cell) => board[cell.row][cell.col]?.type === "bone" && board[cell.row][cell.col]?.key === "tumor_1")) {
+        continue;
+      }
+
+      const boneId = state.nextBoneId;
+      const animOffsetMs = getTumorAnimationOffset();
+      for (const cell of cells) {
+        board[cell.row][cell.col] = {
+          type: "bone",
+          boneId,
+          key: "tumor_2",
+          span: 4,
+          width: 2,
+          height: 2,
+          rotation: 0,
+          animOffsetMs,
+          anchorCol: col,
+          anchorRow: row,
+        };
+      }
+      state.nextBoneId += 1;
+      merged = true;
+    }
+  }
+
+  if (merged) {
+    rebuildBonesFromBoard();
+  }
+}
+
+function isTumorKey(key) {
+  return key === "tumor_1" || key === "tumor_2";
+}
+
+function getInitialObstacleAnimationOffset(key) {
+  return isTumorKey(key) ? getTumorAnimationOffset() : 0;
+}
+
+function getTumorAnimationOffset() {
+  return Math.floor(Math.random() * 4) * ANIMATION_FRAME_MS * 2;
+}
+
+function canRebuildTumor2At(col, row, boneId, visited) {
+  if (col + 1 >= COLS || row + 1 >= ROWS) {
+    return false;
+  }
+
+  const cells = [
+    { col, row },
+    { col: col + 1, row },
+    { col, row: row + 1 },
+    { col: col + 1, row: row + 1 },
+  ];
+
+  return cells.every((cell) => {
+    if (visited.has(`${cell.col}:${cell.row}`)) {
+      return false;
+    }
+
+    const entry = board[cell.row][cell.col];
+    return (
+      entry?.type === "bone" &&
+      entry.key === "tumor_2" &&
+      entry.boneId === boneId
+    );
+  });
+}
+
 function clearCompletedRows() {
   const fullRows = [];
   for (let row = 0; row < ROWS; row += 1) {
@@ -2017,6 +2331,7 @@ function clearCompletedRows() {
 
   collapseRows(fullRows);
   rebuildBonesFromBoard();
+  mergeTumorBlocks();
   settleLooseFoods();
 }
 
@@ -2150,6 +2465,48 @@ function rebuildBonesFromBoard() {
         continue;
       }
 
+      if (isTumorKey(entry.key)) {
+        const isCompleteTumor2 = entry.key === "tumor_2" && canRebuildTumor2At(col, row, entry.boneId, visited);
+        const key = isCompleteTumor2 ? "tumor_2" : "tumor_1";
+        const width = isCompleteTumor2 ? 2 : 1;
+        const height = isCompleteTumor2 ? 2 : 1;
+        const actor = {
+          type: "bone",
+          boneId: nextBoneId,
+          key,
+          span: width * height,
+          width,
+          height,
+          animOffsetMs: entry.animOffsetMs ?? getTumorAnimationOffset(),
+          rotation: 0,
+          col,
+          row,
+        };
+        rebuiltBones.push(actor);
+
+        for (const cell of getActorCells(actor)) {
+          if (!isInside(cell.col, cell.row)) {
+            continue;
+          }
+          visited.add(`${cell.col}:${cell.row}`);
+          board[cell.row][cell.col] = {
+            type: "bone",
+            boneId: nextBoneId,
+            key,
+            span: actor.span,
+            width,
+            height,
+            animOffsetMs: actor.animOffsetMs,
+            rotation: 0,
+            anchorCol: col,
+            anchorRow: row,
+          };
+        }
+
+        nextBoneId += 1;
+        continue;
+      }
+
       const vertical = entry.rotation % 180 !== 0;
       const deltaCol = vertical ? 0 : 1;
       const deltaRow = vertical ? 1 : 0;
@@ -2233,6 +2590,7 @@ function rebuildBonesFromBoard() {
   }
 
   state.bones = rebuiltBones;
+  state.nextBoneId = nextBoneId;
 }
 
 function spawnScorePopup(col, row, text) {
@@ -2867,7 +3225,7 @@ function syncHud() {
     pauseLevel.textContent = `NIVEL ${state.level}`;
   }
   cabinet.classList.toggle("phase-2", isPhase2Level() && Boolean(images.bg2));
-  cabinet.classList.toggle("phase-3", state.level >= 7 && state.level <= 9 && Boolean(images.bg3));
+  cabinet.classList.toggle("phase-3", isPhase3Level() && Boolean(images.bg3));
   drawNextPiecePreview();
 }
 
@@ -2921,9 +3279,10 @@ function drawEntityPreview(targetCtx, targetCanvas, entity) {
   }
 
   if (entity.type === "bone") {
-    const image = images[getBoneVisualKey(entity.template.key)];
-    const widthCells = entity.template.rotationIndex % 2 === 1 ? 1 : entity.template.span;
-    const heightCells = entity.template.rotationIndex % 2 === 1 ? entity.template.span : 1;
+    const image = getBoneVisualImage(entity.template.key, entity.template.animOffsetMs);
+    const rotation = entity.template.rotationIndex % 2 === 1 ? 90 : 0;
+    const widthCells = getObstacleWidth(entity.template, rotation);
+    const heightCells = getObstacleHeight(entity.template, rotation);
     const scale = Math.min(
       (targetCanvas.width - 18) / (widthCells * CELL),
       (targetCanvas.height - 18) / (heightCells * CELL)
@@ -2935,7 +3294,7 @@ function drawEntityPreview(targetCtx, targetCanvas, entity) {
       (targetCanvas.width - drawWidth) / 2 + drawWidth / 2,
       (targetCanvas.height - drawHeight) / 2 + drawHeight / 2
     );
-    targetCtx.rotate(((entity.template.rotationIndex % 2) * 90 * Math.PI) / 180);
+    targetCtx.rotate((rotation * Math.PI) / 180);
     targetCtx.drawImage(image, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight);
     targetCtx.restore();
     return;
@@ -3130,7 +3489,7 @@ function drawCabinetShadow() {
 
 function drawBoardFrame() {
   roundRect(ctx, FRAME_X, FRAME_Y, FRAME_WIDTH, FRAME_HEIGHT, 22);
-  ctx.fillStyle = "#380713";
+  ctx.fillStyle = getBoardBackgroundColor();
   ctx.fill();
 
   drawButtBase();
@@ -3221,7 +3580,7 @@ function drawRepeatedFrameStripOnContext(targetCtx, image, x, y, length, orienta
 function drawGrid() {
   ctx.save();
   ctx.translate(BOARD_X, BOARD_Y);
-  ctx.fillStyle = "#380713";
+  ctx.fillStyle = getBoardBackgroundColor();
   ctx.fillRect(0, 0, COLS * CELL, ROWS * CELL);
   ctx.strokeStyle = "rgba(255, 255, 255, 0.13)";
   ctx.lineWidth = 1;
@@ -3281,7 +3640,7 @@ function drawEntryTube(image, entry) {
 function drawButtBase() {
   const buttCenterX = BOARD_X + (EXIT_COLUMNS[0] + 1.5) * CELL;
   const buttCenterY = BOARD_Y + ROWS * CELL + 14;
-  ctx.fillStyle = "#280b12";
+  ctx.fillStyle = isPhase3Level() ? "#051d2b" : "#280b12";
   ctx.beginPath();
   ctx.ellipse(buttCenterX, buttCenterY, CELL * 1.5, 16, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -3315,9 +3674,9 @@ function drawStaticActors() {
   drawBoss();
 
   for (const actor of state.bones) {
-    const widthCells = actor.rotation % 180 === 0 ? actor.span : 1;
-    const heightCells = actor.rotation % 180 === 0 ? 1 : actor.span;
-    drawSprite(images[getBoneVisualKey(actor.key)], actor.col, actor.row, actor.rotation, widthCells, heightCells, 0, true);
+    const widthCells = getObstacleWidth(actor);
+    const heightCells = getObstacleHeight(actor);
+    drawSprite(getBoneVisualImage(actor.key, actor.animOffsetMs), actor.col, actor.row, actor.rotation, widthCells, heightCells, 0, true);
   }
 }
 
@@ -3350,17 +3709,22 @@ function drawActivePiece() {
   }
 
   if (state.activePiece.actorType === "bone") {
-    const widthCells = state.activePiece.rotationIndex % 2 === 1 ? 1 : state.activePiece.span;
-    const heightCells = state.activePiece.rotationIndex % 2 === 1 ? state.activePiece.span : 1;
+    const rotation = (state.activePiece.rotationIndex % 2) * 90;
+    const widthCells = getObstacleWidth(state.activePiece, rotation);
+    const heightCells = getObstacleHeight(state.activePiece, rotation);
+    const growth = state.activePiece.growDuration
+      ? easeOutCubic((state.activePiece.growMs ?? 0) / state.activePiece.growDuration)
+      : 1;
     drawSprite(
-      images[getBoneVisualKey(state.activePiece.key)],
+      getBoneVisualImage(state.activePiece.key, state.activePiece.animOffsetMs),
       state.activePiece.col,
       state.activePiece.row,
-      (state.activePiece.rotationIndex % 2) * 90,
+      rotation,
       widthCells,
       heightCells,
-      0.18,
-      true
+      isTumorKey(state.activePiece.key) ? 0 : 0.18,
+      true,
+      growth
     );
     return;
   }
@@ -3443,7 +3807,7 @@ function drawPausedOverlay() {
   ctx.fillRect(BOARD_X, BOARD_Y, COLS * CELL, ROWS * CELL);
 }
 
-function drawSprite(image, col, row, rotation, widthCells, heightCells, highlight = 0, preserveAspectOnRotation = false) {
+function drawSprite(image, col, row, rotation, widthCells, heightCells, highlight = 0, preserveAspectOnRotation = false, growth = 1) {
   const spriteImage = image ?? null;
   if (!spriteImage) {
     return;
@@ -3468,8 +3832,22 @@ function drawSprite(image, col, row, rotation, widthCells, heightCells, highligh
   ctx.translate(x + width / 2, y + height / 2);
   ctx.rotate((rotation * Math.PI) / 180);
 
-  ctx.drawImage(spriteImage, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight);
+  const clampedGrowth = Math.max(0, Math.min(1, growth));
+  const grownWidth = drawWidth * clampedGrowth;
+  const grownHeight = drawHeight * clampedGrowth;
+  ctx.drawImage(
+    spriteImage,
+    -grownWidth / 2,
+    -grownHeight / 2,
+    grownWidth,
+    grownHeight
+  );
   ctx.restore();
+}
+
+function easeOutCubic(value) {
+  const t = Math.max(0, Math.min(1, value));
+  return 1 - Math.pow(1 - t, 3);
 }
 
 function drawPieceComposite(targetCtx, layout, originX, originY, scale = 1, highlight = 0) {
@@ -3502,7 +3880,7 @@ function drawPieceComposite(targetCtx, layout, originX, originY, scale = 1, high
   }
 }
 
-function getAnimatedSprite(key, speedMultiplier = null) {
+function getAnimatedSprite(key, speedMultiplier = null, frameOffsetMs = 0) {
   const resolvedKey = getAnimatedSpriteKey(key);
   const frames = animatedImages[resolvedKey];
   if (!frames || frames.length === 0) {
@@ -3517,7 +3895,7 @@ function getAnimatedSprite(key, speedMultiplier = null) {
           : resolvedKey === "2marco"
             ? ANIMATION_FRAME_MS * 2
           : ANIMATION_FRAME_MS;
-  const frameIndex = Math.floor(performance.now() / frameDuration) % frames.length;
+  const frameIndex = Math.floor((performance.now() + frameOffsetMs) / frameDuration) % frames.length;
   return frames[frameIndex] ?? images[resolvedKey] ?? images[key];
 }
 
@@ -3821,11 +4199,23 @@ function isPhase2Level(level = state.level) {
   return level >= 4 && level <= 6;
 }
 
+function isPhase3Level(level = state.level) {
+  return level >= 7 && level <= 10;
+}
+
 function isPhase2AnimatedKey(key) {
   return key === "vena" || key === "vodo" || key === "vinicio";
 }
 
+function getBoardBackgroundColor(level = state.level) {
+  return isPhase3Level(level) ? "#1a3346" : "#380713";
+}
+
 function getOrganicFrameSpriteKey() {
+  if (isPhase3Level() && animatedImages["3tubo"]?.length) {
+    return "3tubo";
+  }
+
   if (isPhase2Level()) {
     if (animatedImages["2marco"]?.length) {
       return "2marco";
@@ -3838,6 +4228,10 @@ function getOrganicFrameSpriteKey() {
 }
 
 function getOrganicFrameSpeedMultiplier(surface = "board") {
+  if (isPhase3Level()) {
+    return 2;
+  }
+
   if (isPhase2Level()) {
     return 2;
   }
@@ -3849,6 +4243,13 @@ function getLevelObjectiveBanner(level = state.level) {
   const bossDef = getBossDefinition(level);
   if (bossDef) {
     return bossDef.objectiveText;
+  }
+
+  if (isPhase3Level(level)) {
+    const entryCount = getEntryCountForLevel(level);
+    return entryCount === 1
+      ? "Conecta el Nervio con la Médula"
+      : "Conecta los Nervios con la Médula";
   }
 
   if (isPhase2Level(level)) {
@@ -3867,6 +4268,12 @@ function getCompletionBodyText(level, entryCount) {
     return bossDef.completionText;
   }
 
+  if (isPhase3Level(level)) {
+    return entryCount === 1
+      ? "El Nervio quedo conectado. Continua para pasar al siguiente nivel."
+      : "Los Nervios quedaron conectados. Continua para pasar al siguiente nivel.";
+  }
+
   if (isPhase2Level(level)) {
     return entryCount === 1
       ? "La vena quedo conectada. Continua para pasar al siguiente nivel."
@@ -3879,10 +4286,30 @@ function getCompletionBodyText(level, entryCount) {
 }
 
 function getExitLabel(level = state.level) {
+  if (isPhase3Level(level)) {
+    return "Médula";
+  }
+
   return isPhase2Level(level) ? "Riñon" : "Trasero";
 }
 
 function getAnimatedSpriteKey(key) {
+  if (isPhase3Level()) {
+    const phase3Map = {
+      tubo: "3tubo",
+      codo: "3codo",
+      inicio: "3inicio",
+    };
+
+    const mapped = phase3Map[key];
+    if (!mapped) {
+      return key;
+    }
+
+    const frames = animatedImages[mapped];
+    return frames && frames.length > 0 ? mapped : key;
+  }
+
   if (!isPhase2Level()) {
     return key;
   }
@@ -3903,6 +4330,13 @@ function getAnimatedSpriteKey(key) {
 }
 
 function getBoneVisualKey(key) {
+  if (isPhase3Level()) {
+    if (key === "tumor_2") {
+      return animatedImages["2tumor"]?.length ? "2tumor" : "1tumor";
+    }
+    return animatedImages["1tumor"]?.length ? "1tumor" : key;
+  }
+
   if (!isPhase2Level()) {
     return key;
   }
@@ -3915,6 +4349,12 @@ function getBoneVisualKey(key) {
 
   const mapped = phase2Map[key];
   return mapped && images[mapped] ? mapped : key;
+}
+
+function getBoneVisualImage(key, animOffsetMs = 0) {
+  const visualKey = getBoneVisualKey(key);
+  const speedMultiplier = isTumorKey(key) ? 2 : null;
+  return getAnimatedSprite(visualKey, speedMultiplier, animOffsetMs) ?? images[visualKey] ?? images[key];
 }
 
 function getFoodVisualKey(key) {
@@ -3949,6 +4389,10 @@ function oppositeSide(side) {
 
 function randomFoodKey() {
   let keys = ["comida1", "comida2", "comida3"];
+  if (isPhase3Level()) {
+    return images.energy ? "energy" : keys[Math.floor(Math.random() * keys.length)];
+  }
+
   if (isPhase2Level()) {
     if (images.globulo_rojo && images.globulo_blanco) {
       keys = ["globulo_rojo", "globulo_blanco"];
